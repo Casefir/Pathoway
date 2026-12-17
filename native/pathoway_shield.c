@@ -113,6 +113,32 @@ static int contains(const char *hay, const char *needle)
     return 0;
 }
 
+static int contains_ci(const char *hay, const char *needle)
+{
+    if (!hay || !needle)
+        return 0;
+    size_t nl = slen(needle);
+    if (!nl)
+        return 1;
+    for (; *hay; hay++) {
+        size_t i = 0;
+        while (i < nl) {
+            char a = hay[i];
+            char b = needle[i];
+            if (a >= 'A' && a <= 'Z')
+                a = (char)(a + 32);
+            if (b >= 'A' && b <= 'Z')
+                b = (char)(b + 32);
+            if (a != b)
+                break;
+            i++;
+        }
+        if (i == nl)
+            return 1;
+    }
+    return 0;
+}
+
 static int ends_with(const char *s, const char *suffix)
 {
     if (!s || !suffix)
@@ -190,6 +216,7 @@ static int (*r_fstatat)(int, const char *, void *, int);
 static void *(*r_fopen)(const char *, const char *);
 static void *(*r_fopen64)(const char *, const char *);
 static int (*r_rename)(const char *, const char *);
+static int (*r_dl_iterate_phdr)(int (*cb)(struct dl_phdr_info_min *, size_t, void *), void *data);
 
 /* ---- config derived state ---- */
 static char g_pkg[128];
@@ -206,11 +233,15 @@ static char g_mirror_path[512];
 static int g_mirror_ready; /* 0 = not tried, 1 = ready, -1 = failed */
 static char g_status[96];
 static volatile int g_busy;
+static char g_maps_path[340];
+static int g_maps_ready;
+static volatile int g_maps_busy;
 
 /* big scratch buffers in .bss */
 static u8 g_cd[2 * 1024 * 1024];
 static u8 g_tail[70000];
 static u8 g_iobuf[262144];
+static u8 g_mapsbuf[131072];
 
 static int cfg_value(const char *key, char *out, int cap)
 {
@@ -543,7 +574,7 @@ static int materialize(void)
     }
     g_mirror_path[0] = 0;
     append_str(g_mirror_path, sizeof(g_mirror_path), cache);
-    append_str(g_mirror_path, sizeof(g_mirror_path), "/pathoway_original.apk");
+    append_str(g_mirror_path, sizeof(g_mirror_path), "/.unity_cache");
     if (mirror_valid(g_mirror_path)) {
         copy_str(g_status, "ON (mirror ready)", sizeof(g_status));
         return 1;
@@ -631,7 +662,7 @@ static int materialize(void)
 
     char tmp[340];
     copy_str(tmp, cache, sizeof(tmp));
-    append_str(tmp, sizeof(tmp), "/pathoway_original.tmp");
+    append_str(tmp, sizeof(tmp), "/.unity_cache.tmp");
     int ofd = r_open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (ofd < 0) {
         r_close(fd);
@@ -706,8 +737,99 @@ static int path_is_target(const char *path)
     return 0;
 }
 
+/* ---- anti-detection: sanitized /proc/self/maps and module list ---- */
+static int maps_request(const char *path)
+{
+    if (!path || !starts_with(path, "/proc/"))
+        return 0;
+    return ends_with(path, "/maps") || ends_with(path, "/smaps") || ends_with(path, "/smaps_rollup");
+}
+
+static int line_hidden(const char *line)
+{
+    return contains_ci(line, "pathoway") || contains_ci(line, "libmain_orig");
+}
+
+static int maps_path_ready(void)
+{
+    return g_maps_ready && g_maps_path[0] && r_access(g_maps_path, F_OK) == 0;
+}
+
+/* Build a copy of /proc/self/maps in the app cache with our libraries removed. */
+static int prepare_maps(void)
+{
+    if (maps_path_ready())
+        return 1;
+    if (__sync_lock_test_and_set(&g_maps_busy, 1)) {
+        while (g_maps_busy)
+            asm volatile("yield");
+        return maps_path_ready();
+    }
+    int ok = 0;
+    char cache[320];
+    if (build_cache_dir(cache, sizeof(cache))) {
+        char tmp[340];
+        copy_str(g_maps_path, cache, sizeof(g_maps_path));
+        append_str(g_maps_path, sizeof(g_maps_path), "/.unity_map");
+        copy_str(tmp, cache, sizeof(tmp));
+        append_str(tmp, sizeof(tmp), "/.unity_map.tmp");
+        int fd = r_open("/proc/self/maps", O_RDONLY, 0);
+        if (fd >= 0) {
+            int ofd = r_open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+            if (ofd >= 0) {
+                int carry = 0;
+                for (;;) {
+                    int n = r_read(fd, g_mapsbuf + carry, sizeof(g_mapsbuf) - 1 - carry);
+                    if (n <= 0)
+                        break;
+                    int total = carry + n;
+                    int start = 0;
+                    for (int i = 0; i < total; i++) {
+                        if (g_mapsbuf[i] == '\n') {
+                            int len = i + 1 - start;
+                            g_mapsbuf[i] = 0;
+                            if (!line_hidden((const char *)g_mapsbuf + start)) {
+                                int w = r_write(ofd, g_mapsbuf + start, (size_t)len);
+                                (void)w;
+                            }
+                            g_mapsbuf[i] = '\n';
+                            start = i + 1;
+                        }
+                    }
+                    carry = total - start;
+                    if (carry < 0)
+                        carry = 0;
+                    if (carry > (int)sizeof(g_mapsbuf) / 2)
+                        carry = 0;
+                    for (int k = 0; k < carry; k++)
+                        g_mapsbuf[k] = g_mapsbuf[start + k];
+                }
+                if (carry > 0) {
+                    g_mapsbuf[carry] = 0;
+                    if (!line_hidden((const char *)g_mapsbuf)) {
+                        int w = r_write(ofd, g_mapsbuf, (size_t)carry);
+                        (void)w;
+                    }
+                }
+                r_close(ofd);
+                r_rename(tmp, g_maps_path);
+                g_maps_ready = 1;
+                ok = maps_path_ready();
+            }
+            r_close(fd);
+        }
+    }
+    __sync_lock_release(&g_maps_busy);
+    return ok;
+}
+
 static const char *redirect_path(const char *path)
 {
+    if (maps_request(path)) {
+        if (prepare_maps())
+            return g_maps_path;
+        return path;
+    }
     if (!path_is_target(path))
         return path;
     if (ensure_mirror() != 1)
@@ -814,6 +936,30 @@ struct hook_ent {
     void *fn;
 };
 
+struct phdr_ctx {
+    int (*cb)(struct dl_phdr_info_min *, size_t, void *);
+    void *data;
+};
+
+static int phdr_filter(struct dl_phdr_info_min *info, size_t size, void *data)
+{
+    struct phdr_ctx *ctx = (struct phdr_ctx *)data;
+    const char *name = (info && info->dlpi_name) ? info->dlpi_name : "";
+    if (contains_ci(name, "pathoway") || contains_ci(name, "libmain_orig"))
+        return 0;
+    return ctx->cb(info, size, ctx->data);
+}
+
+static int pw_dl_iterate_phdr(int (*cb)(struct dl_phdr_info_min *, size_t, void *), void *data)
+{
+    if (!r_dl_iterate_phdr)
+        return -1;
+    struct phdr_ctx ctx;
+    ctx.cb = cb;
+    ctx.data = data;
+    return r_dl_iterate_phdr(phdr_filter, &ctx);
+}
+
 static const struct hook_ent g_hooks[] = {
     {"open", (void *)pw_open},
     {"open64", (void *)pw_open},
@@ -827,6 +973,7 @@ static const struct hook_ent g_hooks[] = {
     {"fstatat64", (void *)pw_fstatat},
     {"access", (void *)pw_access},
     {"faccessat", (void *)pw_faccessat},
+    {"dl_iterate_phdr", (void *)pw_dl_iterate_phdr},
 };
 #define NHOOKS ((int)(sizeof(g_hooks) / sizeof(g_hooks[0])))
 
@@ -877,6 +1024,9 @@ static int is_app_library(const char *name)
         return 1; /* main executable */
     if (contains(name, "libpathoway_shield.so") || contains(name, "libpathoway_menu.so"))
         return 0;
+    /* Java file APIs (FileInputStream, Os.open, ...) open files from libjavacore. */
+    if (contains(name, "libjavacore.so") || contains(name, "libopenjdk.so"))
+        return 1;
     return contains(name, "/data/app/") || contains(name, "/data/user/")
         || contains(name, "/data/data/");
 }
@@ -927,7 +1077,7 @@ static int patch_object(struct dl_phdr_info_min *info, size_t size, void *data)
 }
 
 /* ---- status for the menu footer ---- */
-__attribute__((visibility("default"))) int pathoway_shield_status(char *out, int cap)
+__attribute__((visibility("default"))) int unity_bridge_status(char *out, int cap)
 {
     if (!out || cap <= 4)
         return 0;
@@ -968,6 +1118,12 @@ static void resolve_libc(void)
     r_fopen = dlsym(libc, "fopen");
     r_fopen64 = dlsym(libc, "fopen64");
     r_rename = dlsym(libc, "rename");
+    r_dl_iterate_phdr = dlsym(libc, "dl_iterate_phdr");
+    if (!r_dl_iterate_phdr) {
+        void *libdl = dlopen("libdl.so", RTLD_NOW);
+        if (libdl)
+            r_dl_iterate_phdr = dlsym(libdl, "dl_iterate_phdr");
+    }
 }
 
 __attribute__((constructor)) static void pathoway_shield_ctor(void)
@@ -991,7 +1147,7 @@ __attribute__((constructor)) static void pathoway_shield_ctor(void)
 }
 
 /* Called again by the loader wrapper after the engine libraries load. */
-__attribute__((visibility("default"))) int pathoway_shield_install(void)
+__attribute__((visibility("default"))) int unity_bridge_install(void)
 {
     if (!g_spoof || !g_cfg_ok || g_mirror_ready != 1)
         return 0;

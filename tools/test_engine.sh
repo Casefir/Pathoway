@@ -56,11 +56,15 @@ raw = open(w + '/patched.apk', 'rb').read()
 z = zipfile.ZipFile(w + '/patched.apk')
 zs = zipfile.ZipFile(w + '/fangame.apk')
 assert z.read('assets/pathoway/original.apk') == src, 'embedded original mismatch'
+assert z.read('AndroidManifest.xml') == zs.read('AndroidManifest.xml'), 'manifest changed'
+assert z.read('resources.arsc') == zs.read('resources.arsc'), 'resources changed'
 assert z.read('lib/arm64-v8a/libmain.so') == open('build/native/libpathoway_main.so', 'rb').read()
 assert z.read('lib/arm64-v8a/libmain_orig.so') == zs.read('lib/arm64-v8a/libmain.so')
 assert z.read('lib/arm64-v8a/libpathoway_menu.so') == open('build/native/libpathoway_full.so', 'rb').read()
 sh = z.read('lib/arm64-v8a/libpathoway_shield.so')
 assert sh.count(b'PWAYCFG1|') == 1
+assert b'unity_bridge_status' in sh and b'unity_bridge_install' in sh, 'neutral exports missing'
+assert b'pathoway_shield_status' not in sh and b'pathoway_shield_install' not in sh, 'old exports present'
 cfg = sh[sh.find(b'PWAYCFG1|'):].split(b'\0', 1)[0].decode()
 assert f'sha256={hashlib.sha256(src).hexdigest()}' in cfg, cfg
 assert 'pkg=com.example.fangame' in cfg and 'size=%d' % len(src) in cfg and 'spoof=1' in cfg, cfg

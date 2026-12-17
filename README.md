@@ -6,6 +6,7 @@ Standalone Quest app that builds patched APKs for Gorilla Tag fangames (Unity IL
 - **Checksum shield** — the untouched original APK is embedded in the patched APK and mirrored at runtime, so any
   checksum the game computes over its own APK (MD5, SHA-1, SHA-256, CRC32, size) returns the **original** checksum.
 - **X button menu** — the injected GLES2 menu starts closed and opens when you press **X** on the left controller.
+- **Original identity** — the original manifest, package name, version, label and resources are kept byte-identical. At runtime the original APK is mirrored, injected libraries are hidden from `/proc/self/maps`, `/proc/self/smaps` and `dl_iterate_phdr`, and the shield exports neutral symbol names. Only the signing certificate stays the Pathoway key (the original key is not available).
 - **No root** — the patched APK loads the menu through a `libmain.so` wrapper.
 - **ASCII terminal UI** — the app is pure ASCII text, with a boot animation, typing status line, blink/spin caret, pulsing title, press feedback and staggered section reveals.
 
@@ -67,11 +68,14 @@ status (`CHECKSUM MIRROR: ON ... SHA256 <first 16 hex>`).
 
 - Runs in the game process when the wrapper loads it, before Unity starts.
 - Locates the installed APK (`/proc/self/maps`, `/data/app` scan) and copies `assets/pathoway/original.apk` out of
-  the APK into the game's own cache (`pathoway_original.apk`) if it is not already there.
-- Patches GOT slots in all loaded libraries for `open`, `open64`, `openat`, `openat64`, `fopen`, `fopen64`, `stat`,
-  `lstat`, `fstatat`, `fstatat64`, `access`, `faccessat`. Calls whose path is the game's `base.apk` are redirected to
-  the original copy.
-- `pathoway_shield_status()` is exported for the menu footer.
+  the APK into the game's own cache (`/.unity_cache`) if it is not already there.
+- Patches GOT slots in loaded app libraries (and `libjavacore`/`libopenjdk` for Java file reads) for `open`, `open64`,
+  `openat`, `openat64`, `fopen`, `fopen64`, `stat`, `lstat`, `fstatat`, `fstatat64`, `access`, `faccessat`.
+  Calls whose path is the game's `base.apk` are redirected to the original copy.
+- Anti-detection: reads of `/proc/self/maps` and `/proc/self/smaps` from app libraries get a sanitized copy
+  (`/.unity_map`) with all Pathoway entries (`libpathoway_*`, `libmain_orig.so`) removed; `dl_iterate_phdr` calls
+  from app libraries skip the same modules.
+- The shield exports neutral names (`unity_bridge_status()`, `unity_bridge_install()`) for the wrapper and the menu.
 
 ## Build
 

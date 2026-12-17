@@ -700,7 +700,7 @@ static void render_menu(int vw, int vh)
         shield_tried = 1;
         void *sh = dlopen("libpathoway_shield.so", RTLD_LAZY | RTLD_NOLOAD);
         if (sh)
-            shield_fn = (shield_status_fn)dlsym(sh, "pathoway_shield_status");
+            shield_fn = (shield_status_fn)dlsym(sh, "unity_bridge_status");
     }
     char shield_buf[128];
     shield_buf[0] = 0;

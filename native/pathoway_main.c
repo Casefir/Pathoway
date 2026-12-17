@@ -50,7 +50,7 @@ __attribute__((visibility("default"))) jint JNI_OnLoad(JavaVM *vm, void *reserve
 
     /* Unity libraries are loaded now; cover them with the shield hooks. */
     if (shield) {
-        shield_install_fn install = (shield_install_fn)dlsym(shield, "pathoway_shield_install");
+        shield_install_fn install = (shield_install_fn)dlsym(shield, "unity_bridge_install");
         if (install)
             install();
     }
