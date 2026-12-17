@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathoway · mod menu injector for Gorilla Tag fangames</title>
+<meta name="description" content="Pathoway builds patched standalone Quest APKs for Gorilla Tag fangames: load a mod menu library, mirror the original APK checksum, open the menu with X on the controller.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&display=swap">
+<style>
+  :root {
+    --bg: #070909;
+    --fg: #e9e9e4;
+    --accent: #ff6a1c;
+    --teal: #22e0c0;
+    --dim: color-mix(in srgb, var(--fg) 52%, var(--bg));
+    --faint: color-mix(in srgb, var(--fg) 15%, var(--bg));
+    --soft: color-mix(in srgb, var(--fg) 80%, var(--bg));
+    --panel: color-mix(in srgb, var(--fg) 3%, var(--bg));
+    --mono: "JetBrains Mono", Consolas, "Cascadia Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--accent); color: var(--bg); }
+  a { color: inherit; text-decoration: none; }
+  code { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); padding: 1px 5px; border: 1px solid var(--faint); }
+
+  .nav {
+    position: fixed; top: 22px; left: 26px; z-index: 20;
+    display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+  }
+  .nav a { background: var(--bg); padding: 0 4px; width: max-content; color: var(--dim); transition: color .2s; }
+  .nav .me { font-weight: 700; font-size: 14px; margin-bottom: 8px; color: var(--fg); }
+  .nav .me span { color: var(--accent); }
+  .nav a:hover, .nav a.here { color: var(--fg); }
+  .nav a.here:not(.me)::before { content: "> "; color: var(--accent); }
+  .nav .ext { color: var(--accent); }
+
+  .wrap { max-width: 980px; margin: 0 auto; padding: 110px 26px 90px; }
+  .topline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; color: var(--dim); font-size: 11px; margin-bottom: 30px; }
+  .topline b { color: var(--accent); font-weight: 400; }
+
+  header.hero { border-bottom: 1px dashed var(--faint); padding-bottom: 34px; margin-bottom: 54px; }
+  .ascii {
+    color: var(--accent); font-size: clamp(0.42rem, 1.45vw, 0.92rem); line-height: 1.12;
+    white-space: pre; overflow-x: auto; margin-bottom: 20px;
+    text-shadow: 0 0 14px rgba(255, 106, 28, .28);
+  }
+  h1 { font-size: clamp(24px, 4.2vw, 40px); font-weight: 700; letter-spacing: -.04em; line-height: 1.12; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--soft); margin-top: 14px; max-width: 76ch; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .badge { font-size: 11px; color: var(--dim); }
+  .badge::before { content: "["; color: var(--accent); }
+  .badge::after { content: "]"; color: var(--accent); }
+
+  section { margin: 0 0 64px; scroll-margin-top: 80px; }
+  .label { color: var(--dim); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; margin-bottom: 14px; }
+  .label b { color: var(--accent); font-weight: 400; }
+  h2 { font-size: clamp(20px, 3vw, 28px); font-weight: 700; letter-spacing: -.03em; margin-bottom: 14px; line-height: 1.2; }
+  h2 span { color: var(--accent); }
+  p { color: var(--soft); max-width: 82ch; margin-bottom: 12px; }
+  p a, li a { color: var(--fg); border-bottom: 1px solid var(--accent); }
+  ul, ol { margin: 0 0 14px 20px; color: var(--soft); }
+  li { margin-bottom: 6px; }
+  li::marker { color: var(--accent); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 18px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--faint); padding: 16px 16px 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .card h3 { font-size: 14px; color: var(--fg); display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .card h3 small { color: var(--teal); font-weight: 400; font-size: 11px; }
+  .card p { font-size: 12.5px; color: var(--dim); margin: 0; }
+  .card .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .card .tag { font-size: 11px; color: var(--teal); border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--bg)); padding: 1px 6px; }
+  .card a.dl { margin-top: auto; padding-top: 6px; font-size: 12px; color: var(--accent); border: 0; }
+  .card a.dl:hover { text-decoration: underline; }
+
+  .steps { counter-reset: step; display: flex; flex-direction: column; gap: 0; margin-top: 16px; border-top: 1px solid var(--faint); }
+  .step { display: grid; grid-template-columns: 56px 190px 1fr; gap: 14px; padding: 13px 4px; border-bottom: 1px solid var(--faint); align-items: baseline; }
+  .step .n { color: var(--accent); font-size: 12px; }
+  .step .t { color: var(--fg); font-weight: 700; }
+  .step .d { color: var(--dim); font-size: 13px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 8px; font-size: 12px; }
+  .flow span.box { border: 1px solid var(--faint); padding: 5px 9px; background: var(--panel); color: var(--fg); }
+  .flow span.box.hot { border-color: var(--accent); color: var(--accent); }
+  .flow span.arr { color: var(--accent); }
+
+  pre.term {
+    background: var(--panel); border: 1px solid var(--faint); padding: 14px 16px; overflow-x: auto;
+    font-size: 12.5px; color: var(--soft); margin: 12px 0 16px; line-height: 1.65;
+  }
+  pre.term b { color: var(--accent); font-weight: 400; }
+  pre.term i { color: var(--teal); font-style: normal; }
+
+  table { width: 100%; border-collapse: collapse; margin: 14px 0 6px; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--faint); vertical-align: top; }
+  th { color: var(--dim); font-weight: 400; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  td { color: var(--soft); }
+  td:first-child { color: var(--fg); white-space: nowrap; }
+
+  .note { border-left: 2px solid var(--accent); padding: 8px 0 8px 14px; color: var(--dim); font-size: 13px; max-width: 82ch; margin: 14px 0; }
+  .note b { color: var(--fg); font-weight: 400; }
+
+  .links { display: flex; flex-direction: column; border-top: 1px solid var(--faint); margin-top: 16px; }
+  .links a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--faint); color: var(--fg); transition: color .2s, padding .2s; border: 0; }
+  .links a span { color: var(--dim); text-align: right; }
+  .links a:hover { color: var(--accent); padding-left: 10px; }
+  .links a:hover span { color: var(--soft); }
+
+  footer { border-top: 1px dashed var(--faint); padding-top: 22px; color: var(--dim); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+  footer a { color: var(--accent); }
+
+  .dock { position: fixed; top: 16px; right: 20px; z-index: 30; display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px 0 4px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--faint); font-size: 11px; color: var(--dim); }
+  .dock.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--faint)); }
+  .dock button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; background: var(--accent); color: var(--bg); border: 0; cursor: pointer; }
+  .dock button.alt { background: none; color: var(--dim); }
+  .dock button.alt:hover { color: var(--fg); }
+  .dock svg { width: 12px; height: 12px; fill: currentColor; }
+  .dock .song { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  @media (max-width: 860px) {
+    .nav { position: static; flex-direction: row; flex-wrap: wrap; padding: 18px 26px 0; }
+    .nav .me { width: 100%; margin-bottom: 2px; }
+    .wrap { padding-top: 28px; }
+    .step { grid-template-columns: 40px 1fr; }
+    .step .d { grid-column: 2; }
+    .dock { top: auto; bottom: 14px; right: 12px; left: 12px; justify-content: space-between; }
+    .dock .song { max-width: none; flex: 1; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Sections">
+  <a class="me" href="#top">PATHO<span>WAY</span></a>
+  <a href="#overview" data-for="overview">01 overview</a>
+  <a href="#how" data-for="how">02 how it works</a>
+  <a href="#menus" data-for="menus">03 mod menus</a>
+  <a href="#downloads" data-for="downloads">04 downloads</a>
+  <a href="#build" data-for="build">05 build</a>
+  <a href="#limits" data-for="limits">06 limits</a>
+  <a class="ext" href="https://github.com/Casefir/Pathoway" target="_blank" rel="noopener">GitHub ↗</a>
+</nav>
+
+<div class="dock" id="dock" role="group" aria-label="Music">
+  <button id="music-btn" type="button" title="Play music" aria-pressed="false">
+    <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>
+    <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true" style="display:none"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>
+  </button>
+  <span class="song" id="song">play music</span>
+  <button class="alt" id="next-btn" type="button" title="Next song">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5v11l7.5-5.5zM11 2.5h2.5v11H11z"/></svg>
+  </button>
+</div>
+<audio id="bg-audio" preload="none"></audio>
+
+<main class="wrap" id="top">
+
+  <div class="topline">
+    <span><b>PATHOWAY</b> / standalone quest / arm64</span>
+    <span>by casefir · v1.0.0</span>
+  </div>
+
+  <header class="hero">
+<pre class="ascii" aria-hidden="true">██████╗  █████╗ ████████╗██╗  ██╗ ██████╗ ██╗    ██╗ █████╗ ██╗   ██╗
+██╔══██╗██╔══██╗╚══██╔══╝██║  ██║██╔═══██╗██║    ██║██╔══██╗╚██╗ ██╔╝
+██████╔╝███████║   ██║   ███████║██║   ██║██║ █╗ ██║███████║ ╚████╔╝ 
+██╔═══╝ ██╔══██║   ██║   ██╔══██║██║   ██║██║███╗██║██╔══██║  ╚██╔╝  
+██║     ██║  ██║   ██║   ██║  ██║██║   ██║╚███╔███╔╝██║  ██║   ██║   
+██║     ██║  ██║   ██║   ██║  ██║╚██████╔╝ ╚══╝╚══╝ ██║  ██║   ██║   
+╚═╝     ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝          ╚═╝  ╚═╝   ╚═╝   </pre>
+    <h1>Mod menu injector for <span>Gorilla Tag fangames</span>.</h1>
+    <p class="sub">Pathoway is an Android app for standalone Quest. You load a mod menu library (a <code>.so</code>),
+      pick a fangame APK, and Pathoway builds a patched, signed APK. The patched game keeps reporting the
+      original APK checksum, and the menu opens when you press <b>X</b> on the left controller.</p>
+    <div class="badges">
+      <span class="badge">standalone quest</span>
+      <span class="badge">arm64-v8a</span>
+      <span class="badge">no root</span>
+      <span class="badge">x button menu</span>
+      <span class="badge">checksum mirror</span>
+      <span class="badge">4 pre-made menus</span>
+    </div>
+  </header>
+
+  <section id="overview">
+    <div class="label">01 / overview</div>
+    <h2>Patch the APK. Keep the <span>original checksum</span>.</h2>
+    <p>Gorilla Tag fangames are Unity IL2CPP games for Quest. Pathoway takes the APK, keeps a copy of the
+      untouched original inside it, adds the checksum shield and your chosen mod menu, then re-signs the APK.
+      Install the result on the headset and start the game.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Load a lib <small>menu lib</small></h3>
+        <p>Pick one of the pre-made Pathoway menus or load your own arm64 <code>.so</code>. Pathoway packs it as
+          <code>libpathoway_menu.so</code> and the loader starts it inside the game process.</p>
+      </div>
+      <div class="card">
+        <h3>Checksum shield <small>original file</small></h3>
+        <p>The original APK is embedded as <code>assets/pathoway/original.apk</code> and its SHA-256, MD5, CRC32 and
+          size go into <code>libpathoway_shield.so</code>. At runtime, reads of the game's APK get the original bytes.</p>
+      </div>
+      <div class="card">
+        <h3>X on controller <small>open / close</small></h3>
+        <p>The menu starts closed. Press <b>X</b> on the left Touch controller to open it. Stick moves the selection,
+          left/right changes a value, <b>A</b> toggles the row.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="label">02 / how it works</div>
+    <h2>From fangame APK to <span>patched APK</span>.</h2>
+    <div class="steps">
+      <div class="step"><span class="n">01</span><span class="t">select target APK</span><span class="d">Scan installed Unity arm64 games, or pick an APK file. Pathoway reads the package name and hashes the original file.</span></div>
+      <div class="step"><span class="n">02</span><span class="t">load mod menu lib</span><span class="d">Choose Essentials, Movement, Party or Full Kit, or a custom arm64 <code>.so</code>.</span></div>
+      <div class="step"><span class="n">03</span><span class="t">write shield config</span><span class="d">Package name, original checksums and the mirror size are patched into the shield's 1 KB config block.</span></div>
+      <div class="step"><span class="n">04</span><span class="t">replace libmain.so</span><span class="d">The Unity loader becomes <code>libmain_orig.so</code>. Pathoway's wrapper takes its place as <code>libmain.so</code>.</span></div>
+      <div class="step"><span class="n">05</span><span class="t">embed original APK</span><span class="d">The untouched APK is stored uncompressed as <code>assets/pathoway/original.apk</code> (about 2x APK size in total).</span></div>
+      <div class="step"><span class="n">06</span><span class="t">sign v2</span><span class="d">Pathoway signs the patched APK with APK Signature Scheme v2 using its own key, then offers Install and Share.</span></div>
+    </div>
+
+    <h2 style="margin-top:34px">In the game process.</h2>
+    <div class="flow">
+      <span class="box">game starts</span><span class="arr">→</span>
+      <span class="box">libmain.so wrapper</span><span class="arr">→</span>
+      <span class="box hot">libpathoway_shield.so</span><span class="arr">→</span>
+      <span class="box">libmain_orig.so</span><span class="arr">→</span>
+      <span class="box hot">libpathoway_menu.so</span>
+    </div>
+    <ul>
+      <li><b>Wrapper:</b> forwards <code>JNI_OnLoad</code> to the original Unity loader and loads the shield before Unity starts.</li>
+      <li><b>Shield:</b> copies the embedded original APK to the game's own cache once, then patches GOT entries for
+        <code>open</code>, <code>openat</code>, <code>fopen</code>, <code>stat</code>, <code>lstat</code>, <code>fstatat</code>,
+        <code>access</code> and <code>faccessat</code> in loaded libraries. Calls for the game's <code>base.apk</code> are
+        redirected to the original copy, so any checksum the game computes (native or Java) equals the original checksum.</li>
+      <li><b>Menu:</b> hooks <code>eglSwapBuffers</code>, draws a GLES2 overlay before the frame is swapped, polls the
+        controller through the game's own IL2CPP runtime (Unity <code>Input</code>, <code>OVRInput</code>, or Gorilla
+        <code>ControllerInputPoller</code>), and applies mods through the exported IL2CPP API.</li>
+    </ul>
+
+    <table>
+      <tr><th>Input</th><th>Action</th></tr>
+      <tr><td>X (left primary)</td><td>Open or close the menu</td></tr>
+      <tr><td>Stick up / down</td><td>Move the selected row</td></tr>
+      <tr><td>Stick left / right</td><td>Decrease or increase the selected slider</td></tr>
+      <tr><td>A (right primary)</td><td>Toggle the selected row on or off</td></tr>
+    </table>
+  </section>
+
+  <section id="menus">
+    <div class="label">03 / pre-made mod menus</div>
+    <h2>Four menus made by <span>Pathoway</span>.</h2>
+    <p>Each menu is its own arm64 library. They are bundled in <code>Pathoway.apk</code> and also available here
+      as loose files for <b>Load a custom .so library</b>.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Essentials <small>5 mods</small></h3>
+        <div class="tags"><span class="tag">Speed Boost</span><span class="tag">Low Gravity</span><span class="tag">Freeze Time</span><span class="tag">FPS Unlock</span><span class="tag">Camera FOV</span></div>
+        <p>Everyday toggles: time scale speed, gravity multiplier, freeze, vSync off and field of view.</p>
+        <a class="dl" href="mods/libpathoway_essentials.so">mods/libpathoway_essentials.so ↓</a>
+      </div>
+      <div class="card">
+        <h3>Movement <small>4 mods</small></h3>
+        <div class="tags"><span class="tag">Speed Boost</span><span class="tag">Low Gravity</span><span class="tag">Long Arms</span><span class="tag">Camera FOV</span></div>
+        <p>Built for traversal: speed, gravity, arm scale (1x-5x) and camera FOV.</p>
+        <a class="dl" href="mods/libpathoway_movement.so">mods/libpathoway_movement.so ↓</a>
+      </div>
+      <div class="card">
+        <h3>Party <small>5 mods</small></h3>
+        <div class="tags"><span class="tag">Tag All</span><span class="tag">Freeze Time</span><span class="tag">Low Gravity</span><span class="tag">Speed Boost</span><span class="tag">FPS Unlock</span></div>
+        <p>Lobby tricks: best-effort Tag All, freeze time, low gravity, speed and FPS unlock.</p>
+        <a class="dl" href="mods/libpathoway_party.so">mods/libpathoway_party.so ↓</a>
+      </div>
+      <div class="card">
+        <h3>Full Kit <small>7 mods</small></h3>
+        <div class="tags"><span class="tag">Speed Boost</span><span class="tag">Low Gravity</span><span class="tag">Freeze Time</span><span class="tag">FPS Unlock</span><span class="tag">Tag All</span><span class="tag">Long Arms</span><span class="tag">Camera FOV</span></div>
+        <p>All features in one menu.</p>
+        <a class="dl" href="mods/libpathoway_full.so">mods/libpathoway_full.so ↓</a>
+      </div>
+    </div>
+    <div class="note"><b>Custom libraries:</b> any arm64 Android shared library can be loaded. Pathoway checks the ELF
+      header (aarch64, shared object) and packs it as the game's menu library. A custom lib must hook and draw by itself.</div>
+  </section>
+
+  <section id="downloads">
+    <div class="label">04 / downloads</div>
+    <h2>Get <span>Pathoway</span>.</h2>
+    <div class="links">
+      <a href="Pathoway.apk">Pathoway.apk <span>v1.0.0 · arm64 · signed</span></a>
+      <a href="mods/libpathoway_essentials.so">mods/libpathoway_essentials.so <span>Essentials menu lib</span></a>
+      <a href="mods/libpathoway_movement.so">mods/libpathoway_movement.so <span>Movement menu lib</span></a>
+      <a href="mods/libpathoway_party.so">mods/libpathoway_party.so <span>Party menu lib</span></a>
+      <a href="mods/libpathoway_full.so">mods/libpathoway_full.so <span>Full Kit menu lib</span></a>
+      <a href="https://github.com/Casefir/Pathoway/archive/refs/heads/main.zip">Source zip <span>github.com/Casefir/Pathoway ↗</span></a>
+    </div>
+    <pre class="term"><b>Install on Quest (standalone):</b>
+1. Install Pathoway.apk with SideQuest or the headset browser.
+2. Open Pathoway, select your fangame APK (installed list or file picker).
+3. Pick a mod menu library and keep "Spoof APK checksum from the original file" on.
+4. Tap <i>BUILD PATCHED APK</i>, then <i>INSTALL PATCHED APK</i>.
+   A copy is saved to <i>Download/Pathoway/</i>.
+5. Start the game and press <i>X</i> on the left controller to open the menu.</pre>
+  </section>
+
+  <section id="build">
+    <div class="label">05 / build from source</div>
+    <h2>No Gradle. <span>One script.</span></h2>
+    <p>The app and all native libraries build with <code>clang</code>, <code>aapt2</code>, <code>javac</code>,
+      <code>d8</code>, <code>zipalign</code> and <code>apksigner</code>.</p>
+<pre class="term"><b>bash build.sh</b>            # native libs + menus + Pathoway.apk
+<b>bash tools/test_engine.sh</b> # desktop test: synthetic fangame APK -> patched APK -> apksigner verify</pre>
+    <div class="links">
+      <a href="https://github.com/Casefir/Pathoway/blob/main/README.md">README.md <span>docs</span></a>
+      <a href="https://github.com/Casefir/Pathoway/tree/main/native">native/ <span>pathoway_main.c · pathoway_shield.c · pathoway_menu.c</span></a>
+      <a href="https://github.com/Casefir/Pathoway/tree/main/app/java/com/casefir/pathoway">app/java/ <span>MainActivity · Injector · ApkSigner · PathowayProvider</span></a>
+      <a href="https://github.com/Casefir/Pathoway/tree/main/tools">tools/ <span>test_engine.sh</span></a>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="label">06 / limits</div>
+    <h2>What Pathoway does <span>not</span> do.</h2>
+    <ul>
+      <li><b>Not tested on a Quest or a real fangame.</b> The APK builds and verifies, the native libraries compile,
+        and the injection engine + v2 signer pass the desktop test. Runtime injection, GLES menu drawing, X input and
+        IL2CPP mods were not run on hardware.</li>
+      <li><b>File checks only.</b> The shield covers checksums of the game's APK file. It does not forge the APK signing
+        certificate, so a game that checks its own signature or certificate hash will still see the Pathoway key.</li>
+      <li><b>Unity arm64 only.</b> The fangame needs <code>lib/arm64-v8a</code> with <code>libmain.so</code> (or
+        <code>libunity.so</code>) and, for mods, <code>libil2cpp.so</code> with exported IL2CPP symbols.</li>
+      <li><b>GLES2 menu.</b> The menu hooks <code>eglSwapBuffers</code>; a Vulkan-only game will not show it.</li>
+      <li><b>Best effort mods.</b> Tag All, Long Arms and camera mod depend on class, field and object names in the game.
+        X input depends on legacy Unity Input, OVRInput or Gorilla's ControllerInputPoller being present.</li>
+      <li><b>App clone.</b> A patched game is signed with the Pathoway key, so it installs next to the original only if the
+        original was signed with a different key, and it cannot be updated over the original.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>Pathoway by casefir · <a href="https://github.com/Casefir/Pathoway" target="_blank" rel="noopener">github.com/Casefir/Pathoway</a></span>
+    <span>use on fangames you own or have permission to mod</span>
+  </footer>
+
+</main>
+
+<script>
+  (function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.nav a[data-for]'));
+    var sections = links.map(function (a) { return document.getElementById(a.getAttribute('data-for')); });
+    function update() {
+      var y = window.scrollY + 120, idx = 0;
+      for (var i = 0; i < sections.length; i++) if (sections[i] && sections[i].offsetTop <= y) idx = i;
+      links.forEach(function (a, i) { a.classList.toggle('here', i === idx); });
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+  })();
+
+  (function () {
+    var audio = document.getElementById('bg-audio');
+    var dock = document.getElementById('dock');
+    var btn = document.getElementById('music-btn');
+    var next = document.getElementById('next-btn');
+    var song = document.getElementById('song');
+    var playIcon = btn.querySelector('.i-play');
+    var pauseIcon = btn.querySelector('.i-pause');
+    var tracks = [
+      'page-music/COLD TEARS.mp3',
+      'page-music/Dead Inside.mp3',
+      'page-music/Dream Space (Sped Up).mp3',
+      'page-music/VYZEE - SOPHIE (Extended Remix)(slowed & reverb) tiktok version (if we can go up).mp3'
+    ];
+    var order = tracks.map(function (_, i) { return i; });
+    var pos = 0, current = 0;
+    audio.volume = 0.5;
+    function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+    shuffle(order);
+    function shortName(p) { return p.split('/').pop().replace(/\.mp3$/i, ''); }
+    function ui(on) {
+      dock.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.title = on ? 'Pause music' : 'Play music';
+      playIcon.style.display = on ? 'none' : '';
+      pauseIcon.style.display = on ? '' : 'none';
+      song.textContent = on ? shortName(tracks[current]) : 'play music';
+    }
+    function load(i) { current = i; audio.src = encodeURI(tracks[i]); }
+    function play() {
+      if (!audio.src) load(order[0]);
+      var p = audio.play();
+      if (p && p.then) p.then(function () { ui(true); }).catch(function () { ui(false); });
+      else ui(!audio.paused);
+    }
+    function nextTrack() {
+      pos++; if (pos >= order.length) { pos = 0; shuffle(order); }
+      load(order[pos]); play();
+    }
+    btn.addEventListener('click', function () { if (audio.paused) play(); else { audio.pause(); ui(false); } });
+    next.addEventListener('click', nextTrack);
+    audio.addEventListener('ended', nextTrack);
+  })();
+</script>
+</body>
+</html>

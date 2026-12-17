@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- dark rounded background -->
+    <path
+        android:fillColor="#0B1014"
+        android:pathData="M24,6 L84,6 A18,18 0 0 1 102,24 L102,84 A18,18 0 0 1 84,102 L24,102 A18,18 0 0 1 6,84 L6,24 A18,18 0 0 1 24,6 Z" />
+    <!-- winding path -->
+    <path
+        android:strokeColor="#22E0C0"
+        android:strokeWidth="9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M28,86 C28,64 54,66 54,54 C54,42 34,44 34,30 C34,22 42,18 52,20" />
+    <!-- path waypoint dots -->
+    <path
+        android:fillColor="#0B1014"
+        android:pathData="M28,86 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#0B1014"
+        android:pathData="M52,20 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#22E0C0"
+        android:pathData="M28,86 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <path
+        android:fillColor="#F4F7F8"
+        android:pathData="M52,20 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <!-- X button hint -->
+    <path
+        android:strokeColor="#F4F7F8"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M70,66 L86,86 M86,66 L70,86" />
+</vector>

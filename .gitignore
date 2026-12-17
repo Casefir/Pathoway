@@ -1,0 +1,5 @@
+github-api-key.txt
+build/
+*.tmp
+*.idsig
+.DS_Store
