@@ -47,7 +47,7 @@
   .nav a.here:not(.me)::before { content: "> "; color: var(--accent); }
   .nav .ext { color: var(--accent); }
 
-  .wrap { max-width: 980px; margin: 0 auto; padding: 110px 26px 90px; }
+  .wrap { position: relative; z-index: 1; max-width: 980px; margin: 0 auto; padding: 110px 26px 90px; }
   .topline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; color: var(--dim); font-size: 11px; margin-bottom: 30px; }
   .topline b { color: var(--accent); font-weight: 400; }
 
@@ -158,6 +158,34 @@
     .dock.on .eq i { animation: none; height: 8px; }
   }
 
+  /* ascii world canvas + custom cursor */
+  #world { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  @media (hover: hover) and (pointer: fine) {
+    body.has-custom-cursor, body.has-custom-cursor * { cursor: none !important; }
+  }
+
+  /* typing command line + hero entrance */
+  .cmd { font-size: 13px; color: var(--teal); margin-bottom: 12px; min-height: 1.7em; }
+  .cmd b { color: var(--dim); font-weight: 400; }
+  .cmd .caret { display: inline-block; width: 8px; height: 1.05em; background: var(--accent); vertical-align: -2px; margin-left: 3px; animation: caret 1s steps(1) infinite; }
+  @keyframes caret { 50% { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .hero .ascii { animation: rise .8s ease both; }
+  .hero .cmd { animation: rise .8s .05s ease both; }
+  .hero h1 { animation: rise .8s .15s ease both; }
+  .hero .sub { animation: rise .8s .3s ease both; }
+  .hero .badges { animation: rise .8s .45s ease both; }
+
+  /* scroll-driven reveal + text wipe */
+  .js-anim .reveal { opacity: 0; transform: translateY(46px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
+  .js-anim .reveal.on { opacity: 1; transform: none; }
+  .wipe { background-image: linear-gradient(90deg, var(--fg) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--fg) 15%, var(--bg)) calc(var(--p, 0) * 1%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .wipe span { -webkit-text-fill-color: var(--accent); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; transition-duration: 0.001s !important; }
+    html { scroll-behavior: auto; }
+  }
+
   @media (max-width: 860px) {
     .nav { position: static; flex-direction: row; flex-wrap: wrap; padding: 18px 26px 0; }
     .nav .me { width: 100%; margin-bottom: 2px; }
@@ -171,6 +199,7 @@
 </style>
 </head>
 <body>
+<canvas id="world" aria-hidden="true"></canvas>
 
 <nav class="nav" aria-label="Sections">
   <a class="me" href="#top">PATHO<span>WAY</span></a>
@@ -217,6 +246,7 @@
 ██║     ██║  ██║   ██║   ██║  ██║██║   ██║╚███╔███╔╝██║  ██║   ██║   
 ██║     ██║  ██║   ██║   ██║  ██║╚██████╔╝ ╚══╝╚══╝ ██║  ██║   ██║   
 ╚═╝     ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝          ╚═╝  ╚═╝   ╚═╝   </pre>
+    <p class="cmd" aria-hidden="true"><b>&gt;</b> pathoway --inject <span id="type"></span><span class="caret"></span></p>
     <h1>Mod menu injector for <span>Gorilla Tag fangames</span>.</h1>
     <p class="sub">Pathoway is an Android app for standalone Quest. You load a mod menu library (a <code>.so</code>),
       pick a fangame APK, and Pathoway builds a patched, signed APK. The patched game keeps reporting the
@@ -233,22 +263,22 @@
 
   <section id="overview">
     <div class="label">01 / overview</div>
-    <h2>Patch the APK. Keep the <span>original checksum</span>.</h2>
+    <h2 class="wipe">Patch the APK. Keep the <span>original checksum</span>.</h2>
     <p>Gorilla Tag fangames are Unity IL2CPP games for Quest. Pathoway takes the APK, keeps a copy of the
       untouched original inside it, adds the checksum shield and your chosen mod menu, then re-signs the APK.
       Install the result on the headset and start the game.</p>
     <div class="grid">
-      <div class="card">
+      <div class="card reveal">
         <h3>Load a lib <small>menu lib</small></h3>
         <p>Pick one of the pre-made Pathoway menus or load your own arm64 <code>.so</code>. Pathoway packs it as
           <code>libpathoway_menu.so</code> and the loader starts it inside the game process.</p>
       </div>
-      <div class="card">
+      <div class="card reveal">
         <h3>Checksum shield <small>original file</small></h3>
         <p>The original APK is embedded as <code>assets/pathoway/original.apk</code> and its SHA-256, MD5, CRC32 and
           size go into <code>libpathoway_shield.so</code>. At runtime, reads of the game's APK get the original bytes.</p>
       </div>
-      <div class="card">
+      <div class="card reveal">
         <h3>X on controller <small>open / close</small></h3>
         <p>The menu starts closed. Press <b>X</b> on the left Touch controller to open it. Stick moves the selection,
           left/right changes a value, <b>A</b> toggles the row.</p>
@@ -258,8 +288,8 @@
 
   <section id="how">
     <div class="label">02 / how it works</div>
-    <h2>From fangame APK to <span>patched APK</span>.</h2>
-    <div class="steps">
+    <h2 class="wipe">From fangame APK to <span>patched APK</span>.</h2>
+    <div class="steps reveal">
       <div class="step"><span class="n">01</span><span class="t">select target APK</span><span class="d">Scan installed Unity arm64 games, or pick an APK file. Pathoway reads the package name and hashes the original file.</span></div>
       <div class="step"><span class="n">02</span><span class="t">load mod menu lib</span><span class="d">Choose Essentials, Movement, Party or Full Kit, or a custom arm64 <code>.so</code>.</span></div>
       <div class="step"><span class="n">03</span><span class="t">write shield config</span><span class="d">Package name, original checksums and the mirror size are patched into the shield's 1 KB config block.</span></div>
@@ -268,8 +298,8 @@
       <div class="step"><span class="n">06</span><span class="t">sign v2</span><span class="d">Pathoway signs the patched APK with APK Signature Scheme v2 using its own key, then offers Install and Share.</span></div>
     </div>
 
-    <h2 style="margin-top:34px">In the game process.</h2>
-    <div class="flow">
+    <h2 class="wipe" style="margin-top:34px">In the game process.</h2>
+    <div class="flow reveal">
       <span class="box">game starts</span><span class="arr">→</span>
       <span class="box">libmain.so wrapper</span><span class="arr">→</span>
       <span class="box hot">libpathoway_shield.so</span><span class="arr">→</span>
@@ -287,7 +317,7 @@
         <code>ControllerInputPoller</code>), and applies mods through the exported IL2CPP API.</li>
     </ul>
 
-    <table>
+    <table class="reveal">
       <tr><th>Input</th><th>Action</th></tr>
       <tr><td>X (left primary)</td><td>Open or close the menu</td></tr>
       <tr><td>Stick up / down</td><td>Move the selected row</td></tr>
@@ -298,43 +328,43 @@
 
   <section id="menus">
     <div class="label">03 / pre-made mod menus</div>
-    <h2>Four menus made by <span>Pathoway</span>.</h2>
+    <h2 class="wipe">Four menus made by <span>Pathoway</span>.</h2>
     <p>Each menu is its own arm64 library. They are bundled in <code>Pathoway.apk</code> and also available here
       as loose files for <b>Load a custom .so library</b>.</p>
     <div class="grid">
-      <div class="card">
+      <div class="card reveal">
         <h3>Essentials <small>5 mods</small></h3>
         <div class="tags"><span class="tag">Speed Boost</span><span class="tag">Low Gravity</span><span class="tag">Freeze Time</span><span class="tag">FPS Unlock</span><span class="tag">Camera FOV</span></div>
         <p>Everyday toggles: time scale speed, gravity multiplier, freeze, vSync off and field of view.</p>
         <a class="dl" href="mods/libpathoway_essentials.so">mods/libpathoway_essentials.so ↓</a>
       </div>
-      <div class="card">
+      <div class="card reveal">
         <h3>Movement <small>4 mods</small></h3>
         <div class="tags"><span class="tag">Speed Boost</span><span class="tag">Low Gravity</span><span class="tag">Long Arms</span><span class="tag">Camera FOV</span></div>
         <p>Built for traversal: speed, gravity, arm scale (1x-5x) and camera FOV.</p>
         <a class="dl" href="mods/libpathoway_movement.so">mods/libpathoway_movement.so ↓</a>
       </div>
-      <div class="card">
+      <div class="card reveal">
         <h3>Party <small>5 mods</small></h3>
         <div class="tags"><span class="tag">Tag All</span><span class="tag">Freeze Time</span><span class="tag">Low Gravity</span><span class="tag">Speed Boost</span><span class="tag">FPS Unlock</span></div>
         <p>Lobby tricks: best-effort Tag All, freeze time, low gravity, speed and FPS unlock.</p>
         <a class="dl" href="mods/libpathoway_party.so">mods/libpathoway_party.so ↓</a>
       </div>
-      <div class="card">
+      <div class="card reveal">
         <h3>Full Kit <small>7 mods</small></h3>
         <div class="tags"><span class="tag">Speed Boost</span><span class="tag">Low Gravity</span><span class="tag">Freeze Time</span><span class="tag">FPS Unlock</span><span class="tag">Tag All</span><span class="tag">Long Arms</span><span class="tag">Camera FOV</span></div>
         <p>All features in one menu.</p>
         <a class="dl" href="mods/libpathoway_full.so">mods/libpathoway_full.so ↓</a>
       </div>
     </div>
-    <div class="note"><b>Custom libraries:</b> any arm64 Android shared library can be loaded. Pathoway checks the ELF
+    <div class="note reveal"><b>Custom libraries:</b> any arm64 Android shared library can be loaded. Pathoway checks the ELF
       header (aarch64, shared object) and packs it as the game's menu library. A custom lib must hook and draw by itself.</div>
   </section>
 
   <section id="downloads">
     <div class="label">04 / downloads</div>
-    <h2>Get <span>Pathoway</span>.</h2>
-    <div class="links">
+    <h2 class="wipe">Get <span>Pathoway</span>.</h2>
+    <div class="links reveal">
       <a href="Pathoway.apk">Pathoway.apk <span>v1.0.0 · arm64 · signed</span></a>
       <a href="mods/libpathoway_essentials.so">mods/libpathoway_essentials.so <span>Essentials menu lib</span></a>
       <a href="mods/libpathoway_movement.so">mods/libpathoway_movement.so <span>Movement menu lib</span></a>
@@ -342,7 +372,7 @@
       <a href="mods/libpathoway_full.so">mods/libpathoway_full.so <span>Full Kit menu lib</span></a>
       <a href="https://github.com/Casefir/Pathoway/archive/refs/heads/main.zip">Source zip <span>github.com/Casefir/Pathoway ↗</span></a>
     </div>
-    <pre class="term"><b>Install on Quest (standalone):</b>
+    <pre class="term reveal"><b>Install on Quest (standalone):</b>
 1. Install Pathoway.apk with SideQuest or the headset browser.
 2. Open Pathoway, select your fangame APK (installed list or file picker).
 3. Pick a mod menu library and keep "Spoof APK checksum from the original file" on.
@@ -353,12 +383,12 @@
 
   <section id="build">
     <div class="label">05 / build from source</div>
-    <h2>No Gradle. <span>One script.</span></h2>
+    <h2 class="wipe">No Gradle. <span>One script.</span></h2>
     <p>The app and all native libraries build with <code>clang</code>, <code>aapt2</code>, <code>javac</code>,
       <code>d8</code>, <code>zipalign</code> and <code>apksigner</code>.</p>
-<pre class="term"><b>bash build.sh</b>            # native libs + menus + Pathoway.apk
+<pre class="term reveal"><b>bash build.sh</b>            # native libs + menus + Pathoway.apk
 <b>bash tools/test_engine.sh</b> # desktop test: synthetic fangame APK -> patched APK -> apksigner verify</pre>
-    <div class="links">
+    <div class="links reveal">
       <a href="https://github.com/Casefir/Pathoway/blob/main/README.md">README.md <span>docs</span></a>
       <a href="https://github.com/Casefir/Pathoway/tree/main/native">native/ <span>pathoway_main.c · pathoway_shield.c · pathoway_menu.c</span></a>
       <a href="https://github.com/Casefir/Pathoway/tree/main/app/java/com/casefir/pathoway">app/java/ <span>MainActivity · Injector · ApkSigner · PathowayProvider</span></a>
@@ -368,8 +398,8 @@
 
   <section id="limits">
     <div class="label">06 / limits</div>
-    <h2>What Pathoway does <span>not</span> do.</h2>
-    <ul>
+    <h2 class="wipe">What Pathoway does <span>not</span> do.</h2>
+    <ul class="reveal">
       <li><b>Not tested on a Quest or a real fangame.</b> The APK builds and verifies, the native libraries compile,
         and the injection engine + v2 signer pass the desktop test. Runtime injection, GLES menu drawing, X input and
         IL2CPP mods were not run on hardware.</li>
@@ -522,6 +552,236 @@
         }, true);
       });
     }
+  })();
+</script>
+
+<script>
+  /* ---------- custom cursor + ASCII world + typing line + scroll reveal ---------- */
+  (function () {
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (finePointer) document.body.classList.add('has-custom-cursor');
+
+    /* typing command line */
+    var typeEl = document.getElementById('type');
+    if (typeEl) {
+      var word = 'fangame.apk --shield on';
+      if (reduce) {
+        typeEl.textContent = word;
+      } else {
+        var ti = 0;
+        var tick = function () {
+          ti++;
+          typeEl.textContent = word.slice(0, ti);
+          if (ti < word.length) setTimeout(tick, 80);
+        };
+        setTimeout(tick, 550);
+      }
+    }
+
+    /* ASCII world: dim rain + decoding lens cursor + slash trail + click ring */
+    var world = document.getElementById('world');
+    if (world) {
+      var wctx = world.getContext('2d');
+      var ww = 0, wh = 0;
+      var glyphs = '0123456789ABCDEF{}[]<>/\\|_-+=#@';
+      var decoded = '01<>/#@+*=-_{}[]ABCDEF';
+      var drops = [];
+      var glow = new Float32Array(1);
+      var lastWorld = 0;
+      var ptr = { cx: -99, cy: -99, trail: [], waves: [] };
+      var CW = 8.6, FS = 15, cols = 0, rows = 0;
+
+      function sizeWorld() {
+        var ratio = Math.min(window.devicePixelRatio || 1, 2);
+        ww = window.innerWidth;
+        wh = window.innerHeight;
+        world.width = Math.floor(ww * ratio);
+        world.height = Math.floor(wh * ratio);
+        world.style.width = ww + 'px';
+        world.style.height = wh + 'px';
+        wctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        FS = ww > 760 ? 15 : 12;
+        wctx.font = FS + 'px "JetBrains Mono", Consolas, monospace';
+        wctx.textBaseline = 'top';
+        CW = wctx.measureText('M').width || 8.6;
+        cols = Math.ceil(ww / CW) + 1;
+        rows = Math.ceil(wh / FS) + 1;
+        glow = new Float32Array(cols * rows);
+        var count = Math.max(40, Math.min(120, Math.floor(ww * wh / 17000)));
+        drops = [];
+        for (var i = 0; i < count; i++) {
+          drops.push({
+            x: Math.floor(Math.random() * cols) * CW,
+            y: Math.random() * wh,
+            speed: 0.25 + Math.random() * 0.6,
+            ch: glyphs[Math.floor(Math.random() * glyphs.length)],
+            hot: i % 7 === 0,
+            flick: Math.random() * 100
+          });
+        }
+      }
+
+      window.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'touch' || !cols || !rows) return;
+        var nx = e.clientX / CW, ny = e.clientY / FS;
+        var lx = ptr.cx, ly = ptr.cy;
+        var cxf = CW / FS;
+        var dist = Math.hypot((nx - lx) * cxf, ny - ly);
+        if (lx < -50 || dist > 0.9) {
+          var now = performance.now() / 1000;
+          var n = lx < -50 ? 1 : Math.min(8, Math.ceil(dist / 1.6));
+          for (var i = 1; i <= n; i++) {
+            ptr.trail.push({
+              x: lx < -50 ? nx : lx + (nx - lx) * i / n,
+              y: lx < -50 ? ny : ly + (ny - ly) * i / n,
+              t: now
+            });
+          }
+          if (ptr.trail.length > 90) ptr.trail.splice(0, ptr.trail.length - 90);
+          ptr.cx = nx;
+          ptr.cy = ny;
+        }
+      }, { passive: true });
+      document.documentElement.addEventListener('pointerleave', function () { ptr.cx = ptr.cy = -99; });
+      window.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch' || !cols || !rows) return;
+        ptr.waves.push({ x: e.clientX / CW, y: e.clientY / FS, t: performance.now() / 1000 });
+        if (ptr.waves.length > 4) ptr.waves.shift();
+      });
+
+      function stamp(px, py, r, k) {
+        var cxf = CW / FS;
+        var x0 = Math.max(0, Math.floor(px - r / cxf));
+        var x1 = Math.min(cols - 1, Math.ceil(px + r / cxf));
+        var y0 = Math.max(0, Math.floor(py - r));
+        var y1 = Math.min(rows - 1, Math.ceil(py + r));
+        for (var y = y0; y <= y1; y++) {
+          for (var x = x0; x <= x1; x++) {
+            var g = (1 - Math.hypot((x - px) * cxf, y - py) / r) * k;
+            var idx = y * cols + x;
+            if (g > glow[idx]) glow[idx] = g;
+          }
+        }
+      }
+
+      function buildGlow(t) {
+        if (glow.length !== cols * rows) glow = new Float32Array(cols * rows);
+        else glow.fill(0);
+        while (ptr.trail.length && t - ptr.trail[0].t > 0.9) ptr.trail.shift();
+        for (var i = 0; i < ptr.trail.length; i++) {
+          var q = ptr.trail[i];
+          stamp(q.x, q.y, 2.6, (1 - (t - q.t) / 0.9) * 0.62);
+        }
+        if (ptr.cx > -50) stamp(ptr.cx, ptr.cy, 6.5, 1);
+        while (ptr.waves.length && t - ptr.waves[0].t > 1.1) ptr.waves.shift();
+        var cxf = CW / FS;
+        for (var w = 0; w < ptr.waves.length; w++) {
+          var wv = ptr.waves[w];
+          var age = t - wv.t;
+          var rad = age * 26;
+          var fade = Math.max(0, 1 - age / 1.1);
+          var x0 = Math.max(0, Math.floor(wv.x - rad / cxf - 2));
+          var x1 = Math.min(cols - 1, Math.ceil(wv.x + rad / cxf + 2));
+          var y0 = Math.max(0, Math.floor(wv.y - rad - 2));
+          var y1 = Math.min(rows - 1, Math.ceil(wv.y + rad + 2));
+          for (var yy = y0; yy <= y1; yy++) {
+            for (var xx = x0; xx <= x1; xx++) {
+              var d = Math.hypot((xx - wv.x) * cxf, yy - wv.y);
+              var g = (1 - Math.abs(d - rad) / 1.8) * fade * 0.95;
+              var wi = yy * cols + xx;
+              if (g > 0 && g > glow[wi]) glow[wi] = g;
+            }
+          }
+        }
+      }
+
+      function drawWorld(now) {
+        if (!lastWorld || now - lastWorld >= 33) {
+          lastWorld = now;
+          wctx.clearRect(0, 0, ww, wh);
+          wctx.font = FS + 'px "JetBrains Mono", Consolas, monospace';
+          wctx.textBaseline = 'top';
+          if (!reduce) {
+            for (var i = 0; i < drops.length; i++) {
+              var d = drops[i];
+              d.y += d.speed;
+              if (d.y > wh + FS) {
+                d.y = -FS;
+                d.x = Math.floor(Math.random() * cols) * CW;
+                d.ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+              }
+              if ((now + d.flick * 1000) % 4000 < 60) d.ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+              wctx.fillStyle = d.hot ? 'rgba(255,106,28,0.18)' : 'rgba(233,233,228,0.08)';
+              wctx.fillText(d.ch, d.x, d.y);
+            }
+          }
+          var t = now / 1000;
+          if (finePointer) buildGlow(t);
+          for (var y = 0; y < rows; y++) {
+            for (var x = 0; x < cols; x++) {
+              var gv = glow[y * cols + x];
+              if (gv <= 0.04) continue;
+              if (gv > 0.7) wctx.fillStyle = 'rgba(255,106,28,' + Math.min(1, 0.55 + gv * 0.45).toFixed(3) + ')';
+              else if (gv > 0.4) wctx.fillStyle = 'rgba(233,233,228,' + Math.min(1, 0.3 + gv * 0.6).toFixed(3) + ')';
+              else wctx.fillStyle = 'rgba(255,106,28,' + (gv * 0.85).toFixed(3) + ')';
+              var ci = (x * 73 + y * 151 + Math.floor(t * 8) + (x ^ y)) % decoded.length;
+              if (ci < 0) ci += decoded.length;
+              var ch = gv > 0.55 ? decoded[(x + y + Math.floor(t * 14)) % decoded.length] : decoded[ci];
+              wctx.fillText(ch, x * CW, y * FS);
+            }
+          }
+          if (finePointer) {
+            for (var ti2 = 0; ti2 < ptr.trail.length; ti2++) {
+              var q = ptr.trail[ti2];
+              var a = (1 - (t - q.t) / 0.9) * 0.8;
+              if (a <= 0) continue;
+              wctx.fillStyle = 'rgba(255,106,28,' + a.toFixed(3) + ')';
+              wctx.fillText('/', Math.floor(q.x) * CW, Math.floor(q.y) * FS);
+            }
+            if (ptr.cx > -50) {
+              wctx.fillStyle = '#ff6a1c';
+              wctx.fillText('@', Math.floor(ptr.cx) * CW, Math.floor(ptr.cy) * FS);
+            }
+          }
+        }
+        if (!reduce) requestAnimationFrame(drawWorld);
+      }
+
+      window.addEventListener('resize', sizeWorld);
+      sizeWorld();
+      requestAnimationFrame(drawWorld);
+    }
+
+    /* scroll-driven reveal + text wipe */
+    document.body.classList.add('js-anim');
+    var wipeEls = Array.prototype.slice.call(document.querySelectorAll('.wipe'));
+    var revealEls = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
+    function updateScrollAnim() {
+      var vh = window.innerHeight || 1;
+      wipeEls.forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        var start = vh * 0.95, end = vh * 0.45;
+        var p = (start - r.top) / (start - end);
+        p = Math.max(0, Math.min(1, p));
+        el.style.setProperty('--p', (p * 100).toFixed(1));
+      });
+      revealEls.forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.top < vh * 0.92 && r.bottom > -vh * 0.1) el.classList.add('on');
+        else if (r.top > vh) el.classList.remove('on');
+      });
+    }
+    var queued = false;
+    function queueAnim() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; updateScrollAnim(); });
+    }
+    window.addEventListener('scroll', queueAnim, { passive: true });
+    window.addEventListener('resize', queueAnim);
+    window.addEventListener('load', queueAnim);
+    updateScrollAnim();
   })();
 </script>
 </body>
