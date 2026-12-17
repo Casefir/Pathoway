@@ -34,6 +34,7 @@
   ::selection { background: var(--accent); color: var(--bg); }
   a { color: inherit; text-decoration: none; }
   code { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); padding: 1px 5px; border: 1px solid var(--faint); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   .nav {
     position: fixed; top: 22px; left: 26px; z-index: 20;
@@ -124,14 +125,38 @@
   footer { border-top: 1px dashed var(--faint); padding-top: 22px; color: var(--dim); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
   footer a { color: var(--accent); }
 
-  .dock { position: fixed; top: 16px; right: 20px; z-index: 30; display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px 0 4px;
-    background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--faint); font-size: 11px; color: var(--dim); }
+  .dock { position: fixed; top: 16px; right: 20px; z-index: 130; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px 0 4px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--faint); font-size: 12px; color: var(--dim);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: border-color .25s; }
   .dock.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--faint)); }
-  .dock button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; background: var(--accent); color: var(--bg); border: 0; cursor: pointer; }
-  .dock button.alt { background: none; color: var(--dim); }
-  .dock button.alt:hover { color: var(--fg); }
+  .dock button { display: grid; place-items: center; padding: 0; border: 0; cursor: pointer; color: var(--fg); background: none; }
   .dock svg { width: 12px; height: 12px; fill: currentColor; }
-  .dock .song { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dock .music { width: 26px; height: 26px; background: var(--accent); color: var(--bg) !important; transition: transform .15s, filter .15s; }
+  .dock .music:hover { filter: brightness(1.12); }
+  .dock .music:active { transform: scale(.92); }
+  .dock .music .i-pause, .dock .music[aria-pressed="true"] .i-play { display: none; }
+  .dock .music[aria-pressed="true"] .i-pause { display: block; }
+  .dock .eq { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .dock .eq i { width: 2px; height: 3px; background: var(--faint); transition: background .25s; }
+  .dock.on .eq i { background: var(--accent); animation: eq .9s ease-in-out infinite alternate; }
+  .dock.on .eq i:nth-child(2) { animation-duration: .7s; animation-delay: -.3s; }
+  .dock.on .eq i:nth-child(3) { animation-duration: 1.1s; animation-delay: -.5s; }
+  .dock.on .eq i:nth-child(4) { animation-duration: .8s; animation-delay: -.2s; }
+  .dock.on .eq i:nth-child(5) { animation-duration: 1s; animation-delay: -.6s; }
+  @keyframes eq { 0% { height: 2px; } 100% { height: 12px; } }
+  .dock .song { position: relative; width: 190px; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .dock.on .song { color: var(--fg); }
+  .dock .next { width: 20px; height: 20px; color: var(--dim) !important; }
+  .dock .next:hover { color: var(--fg) !important; }
+  .dock .vol { display: flex; align-items: center; gap: 6px; padding-left: 10px; border-left: 1px solid var(--faint); color: var(--dim); }
+  .dock .vol svg { width: 13px; height: 13px; }
+  .dock .vol input { -webkit-appearance: none; appearance: none; width: 64px; height: 14px; background: none; cursor: pointer; }
+  .dock .vol input::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--accent) var(--v, 55%), var(--faint) var(--v, 55%)); }
+  .dock .vol input::-moz-range-track { height: 2px; background: var(--faint); }
+  .dock .vol input::-moz-range-progress { height: 2px; background: var(--accent); }
+  @media (prefers-reduced-motion: reduce) {
+    .dock.on .eq i { animation: none; height: 8px; }
+  }
 
   @media (max-width: 860px) {
     .nav { position: static; flex-direction: row; flex-wrap: wrap; padding: 18px 26px 0; }
@@ -139,8 +164,9 @@
     .wrap { padding-top: 28px; }
     .step { grid-template-columns: 40px 1fr; }
     .step .d { grid-column: 2; }
-    .dock { top: auto; bottom: 14px; right: 12px; left: 12px; justify-content: space-between; }
-    .dock .song { max-width: none; flex: 1; }
+    .dock { top: auto; bottom: 14px; left: 12px; right: auto; height: 32px; gap: 8px; padding-right: 10px; }
+    .dock .vol { display: none; }
+    .dock .song { width: min(140px, 36vw); }
   }
 </style>
 </head>
@@ -158,16 +184,23 @@
 </nav>
 
 <div class="dock" id="dock" role="group" aria-label="Music">
-  <button id="music-btn" type="button" title="Play music" aria-pressed="false">
+  <button class="music" id="music-btn" type="button" aria-pressed="false" title="Play or pause">
     <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>
-    <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true" style="display:none"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>
+    <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>
+    <span class="sr">Play or pause</span>
   </button>
-  <span class="song" id="song">play music</span>
-  <button class="alt" id="next-btn" type="button" title="Next song">
+  <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+  <span class="song" id="song"><span id="song-name">music starting…</span></span>
+  <button class="next" id="next-btn" type="button" title="Next song">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5v11l7.5-5.5zM11 2.5h2.5v11H11z"/></svg>
+    <span class="sr">Next song</span>
   </button>
+  <label class="vol" title="Volume">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3.5v11L5 10H2z"/></svg>
+    <input id="vol" type="range" min="0" max="100" value="55" aria-label="Volume">
+  </label>
 </div>
-<audio id="bg-audio" preload="none"></audio>
+<audio id="bg-audio" preload="auto"></audio>
 
 <main class="wrap" id="top">
 
@@ -372,14 +405,14 @@
     update();
   })();
 
+  /* ---------- shuffled music, ON by default (same flow as DBroot) ---------- */
   (function () {
     var audio = document.getElementById('bg-audio');
     var dock = document.getElementById('dock');
-    var btn = document.getElementById('music-btn');
-    var next = document.getElementById('next-btn');
-    var song = document.getElementById('song');
-    var playIcon = btn.querySelector('.i-play');
-    var pauseIcon = btn.querySelector('.i-pause');
+    var musicBtn = document.getElementById('music-btn');
+    var nextBtn = document.getElementById('next-btn');
+    var songName = document.getElementById('song-name');
+    var volSlider = document.getElementById('vol');
     var tracks = [
       'page-music/COLD TEARS.mp3',
       'page-music/Dead Inside.mp3',
@@ -387,33 +420,108 @@
       'page-music/VYZEE - SOPHIE (Extended Remix)(slowed & reverb) tiktok version (if we can go up).mp3'
     ];
     var order = tracks.map(function (_, i) { return i; });
-    var pos = 0, current = 0;
-    audio.volume = 0.5;
-    function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+    var queuePos = 0;
+    var current = 0;
+    var playing = false;
+    var userPaused = false;
+
+    function shuffle(list) {
+      for (var i = list.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = list[i]; list[i] = list[j]; list[j] = t;
+      }
+      return list;
+    }
+    function reshuffle() {
+      var prev = current;
+      shuffle(order);
+      if (order.length > 1 && order[0] === prev) {
+        var t = order[0]; order[0] = order[1]; order[1] = t;
+      }
+    }
     shuffle(order);
-    function shortName(p) { return p.split('/').pop().replace(/\.mp3$/i, ''); }
-    function ui(on) {
-      dock.classList.toggle('on', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.title = on ? 'Pause music' : 'Play music';
-      playIcon.style.display = on ? 'none' : '';
-      pauseIcon.style.display = on ? '' : 'none';
-      song.textContent = on ? shortName(tracks[current]) : 'play music';
+
+    function shortName(path) {
+      var name = path.split('/').pop().replace(/\.mp3$/i, '');
+      try { name = decodeURIComponent(name); } catch (e) {}
+      return name;
     }
-    function load(i) { current = i; audio.src = encodeURI(tracks[i]); }
-    function play() {
-      if (!audio.src) load(order[0]);
+    function loadTrack(index) {
+      if (!audio || !tracks.length) return;
+      current = index;
+      audio.src = encodeURI(tracks[current]);
+    }
+    function setUi(on) {
+      playing = on;
+      if (dock) dock.classList.toggle('on', on);
+      if (musicBtn) {
+        musicBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        musicBtn.title = on ? 'Pause music' : 'Play music';
+      }
+      if (songName) songName.textContent = on ? shortName(tracks[current]) : 'play music';
+    }
+    function startMusic() {
+      if (!audio) return;
+      var v = volSlider ? Number(volSlider.value) : 55;
+      audio.volume = Math.max(0, Math.min(1, v / 100));
       var p = audio.play();
-      if (p && p.then) p.then(function () { ui(true); }).catch(function () { ui(false); });
-      else ui(!audio.paused);
+      if (p && p.then) {
+        p.then(function () { setUi(true); }).catch(function () { setUi(false); });
+      } else {
+        setUi(!audio.paused);
+      }
     }
-    function nextTrack() {
-      pos++; if (pos >= order.length) { pos = 0; shuffle(order); }
-      load(order[pos]); play();
+    function advance(auto) {
+      queuePos++;
+      if (queuePos >= order.length) { queuePos = 0; reshuffle(); }
+      loadTrack(order[queuePos]);
+      if (!auto || !userPaused) startMusic();
     }
-    btn.addEventListener('click', function () { if (audio.paused) play(); else { audio.pause(); ui(false); } });
-    next.addEventListener('click', nextTrack);
-    audio.addEventListener('ended', nextTrack);
+
+    if (audio) {
+      audio.volume = 0.55;
+      loadTrack(order[0]);
+      audio.addEventListener('ended', function () { advance(true); });
+      if (musicBtn) {
+        musicBtn.addEventListener('click', function () {
+          if (audio.paused) {
+            userPaused = false;
+            startMusic();
+          } else {
+            userPaused = true;
+            audio.pause();
+            setUi(false);
+          }
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+          userPaused = false;
+          advance(false);
+        });
+      }
+      if (volSlider) {
+        var syncVol = function () {
+          var v = Number(volSlider.value);
+          audio.volume = Math.max(0, Math.min(1, v / 100));
+          if (v > 0) audio.muted = false;
+          volSlider.style.setProperty('--v', v + '%');
+        };
+        volSlider.addEventListener('input', syncVol);
+        syncVol();
+      }
+      // Music is on by default. Try autoplay, then start on the first interaction if blocked.
+      setUi(false);
+      if (songName) songName.textContent = 'music starting…';
+      startMusic();
+      ['pointerdown', 'keydown', 'touchstart', 'click'].forEach(function (ev) {
+        document.addEventListener(ev, function (e) {
+          if (userPaused || playing) return;
+          if (e.target && e.target.closest && e.target.closest('.dock')) return;
+          startMusic();
+        }, true);
+      });
+    }
   })();
 </script>
 </body>
