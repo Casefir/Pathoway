@@ -10,7 +10,7 @@
         android:label="Pathoway"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
-            android:name=".MainActivity"
+            android:name="com.casefir.pathoway.MainActivity"
             android:exported="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize">
@@ -24,7 +24,7 @@
         </activity>
 
         <provider
-            android:name=".PathowayProvider"
+            android:name="com.casefir.pathoway.PathowayProvider"
             android:authorities="casefir.pathoway.files"
             android:exported="false"
             android:grantUriPermissions="true" />

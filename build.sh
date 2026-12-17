@@ -69,7 +69,8 @@ echo "[*] Linking resources + assets"
 
 echo "[*] Packaging"
 cp build/stage/base.apk build/unsigned.apk
-(cd build/dex && zip -q ../unsigned.apk classes.dex)
+# Android 10+ needs classes.dex stored uncompressed and 4-byte aligned.
+(cd build/dex && zip -0 -q ../unsigned.apk classes.dex)
 "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 
 echo "[*] Signing Pathoway.apk"
