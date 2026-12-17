@@ -7,6 +7,7 @@ Standalone Quest app that builds patched APKs for Gorilla Tag fangames (Unity IL
   checksum the game computes over its own APK (MD5, SHA-1, SHA-256, CRC32, size) returns the **original** checksum.
 - **X button menu** — the injected GLES2 menu starts closed and opens when you press **X** on the left controller.
 - **No root** — the patched APK loads the menu through a `libmain.so` wrapper.
+- **ASCII terminal UI** — the app is pure ASCII text, with a boot animation, typing status line, blink/spin caret, pulsing title, press feedback and staggered section reveals.
 
 Site: <https://casefir.github.io/Pathoway/>
 
@@ -16,8 +17,8 @@ Site: <https://casefir.github.io/Pathoway/>
 | --- | --- |
 | `Pathoway.apk` | The app (signed, arm64, minSdk 29, targetSdk 34). |
 | `mods/libpathoway_*.so` | Pre-made menu libraries (also bundled in the app and in `app/assets/libs/`). |
-| `native/pathoway_main.c` | `libmain.so` wrapper: loads shield + menu and forwards `JNI_OnLoad` to `libmain_orig.so`. |
-| `native/pathoway_shield.c` | Checksum mirror: GOT hooks on file APIs + embedded original APK materialization. |
+| `native/pathoway_main.c` | `libmain.so` wrapper: loads shield, preloads `libunity.so`/`libil2cpp.so`, forwards `JNI_OnLoad` to `libmain_orig.so`, then loads the menu so hooks cover the engine libraries. |
+| `native/pathoway_shield.c` | Checksum mirror: GOT hooks on file APIs (app libraries only) + embedded original APK materialization. |
 | `native/pathoway_menu.c` | Menu engine: `eglSwapBuffers` hook, GLES2 UI, X/stick/A input through IL2CPP, mods. Compiled with `-DPRESET_ID=0..3`. |
 | `native/font_atlas.h` | 16x16 ASCII bitmap font atlas for the GLES2 menu. |
 | `app/java/com/casefir/pathoway/` | `MainActivity` (UI), `Injector` (APK patching engine), `ApkSigner` (v2 signer), `PathowayProvider` (install/share URIs). |

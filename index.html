@@ -258,6 +258,7 @@
       <span class="badge">x button menu</span>
       <span class="badge">checksum mirror</span>
       <span class="badge">4 pre-made menus</span>
+      <span class="badge">ascii terminal ui</span>
     </div>
   </header>
 
@@ -307,10 +308,10 @@
       <span class="box hot">libpathoway_menu.so</span>
     </div>
     <ul>
-      <li><b>Wrapper:</b> forwards <code>JNI_OnLoad</code> to the original Unity loader and loads the shield before Unity starts.</li>
+      <li><b>Wrapper:</b> loads the shield, preloads <code>libunity.so</code> and <code>libil2cpp.so</code>, forwards <code>JNI_OnLoad</code> to the original Unity loader, then installs the hooks over the engine libraries and loads the menu.</li>
       <li><b>Shield:</b> copies the embedded original APK to the game's own cache once, then patches GOT entries for
         <code>open</code>, <code>openat</code>, <code>fopen</code>, <code>stat</code>, <code>lstat</code>, <code>fstatat</code>,
-        <code>access</code> and <code>faccessat</code> in loaded libraries. Calls for the game's <code>base.apk</code> are
+        <code>access</code> and <code>faccessat</code> in the app's own libraries only (not system libraries). Calls for the game's <code>base.apk</code> are
         redirected to the original copy, so any checksum the game computes (native or Java) equals the original checksum.</li>
       <li><b>Menu:</b> hooks <code>eglSwapBuffers</code>, draws a GLES2 overlay before the frame is swapped, polls the
         controller through the game's own IL2CPP runtime (Unity <code>Input</code>, <code>OVRInput</code>, or Gorilla

@@ -863,9 +863,22 @@ static void patch_rela_table(u64 base, struct elf64_sym *symtab, const char *str
         u64 page = slot_addr & ~4095ULL;
         if (page == 0)
             continue;
-        mprotect((void *)page, 4096, PROT_READ | PROT_WRITE);
+        if (mprotect((void *)page, 4096, PROT_READ | PROT_WRITE) != 0)
+            continue;
         *(volatile u64 *)slot_addr = (u64)fn;
     }
+}
+
+/* Only hook libraries that belong to the patched app. Patching system
+   libraries (libc, libart, libandroid, ...) is not needed and risky. */
+static int is_app_library(const char *name)
+{
+    if (!name || !name[0])
+        return 1; /* main executable */
+    if (contains(name, "libpathoway_shield.so") || contains(name, "libpathoway_menu.so"))
+        return 0;
+    return contains(name, "/data/app/") || contains(name, "/data/user/")
+        || contains(name, "/data/data/");
 }
 
 static int patch_object(struct dl_phdr_info_min *info, size_t size, void *data)
@@ -873,7 +886,7 @@ static int patch_object(struct dl_phdr_info_min *info, size_t size, void *data)
     (void)size;
     (void)data;
     const char *name = info->dlpi_name ? info->dlpi_name : "";
-    if (contains(name, "libpathoway_shield.so") || contains(name, "libpathoway_menu.so"))
+    if (!is_app_library(name))
         return 0;
     u64 base = info->dlpi_addr;
     const struct elf64_phdr *ph = info->dlpi_phdr;
@@ -973,5 +986,15 @@ __attribute__((constructor)) static void pathoway_shield_ctor(void)
     } else {
         copy_str(g_status, "OFF (disabled)", sizeof(g_status));
     }
+    if (g_spoof && g_cfg_ok && g_mirror_ready == 1)
+        dl_iterate_phdr(patch_object, 0);
+}
+
+/* Called again by the loader wrapper after the engine libraries load. */
+__attribute__((visibility("default"))) int pathoway_shield_install(void)
+{
+    if (!g_spoof || !g_cfg_ok || g_mirror_ready != 1)
+        return 0;
     dl_iterate_phdr(patch_object, 0);
+    return 1;
 }

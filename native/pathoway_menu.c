@@ -197,6 +197,8 @@ static int g_il2cpp_ok, g_il2cpp_checked;
 static int g_input_checked;
 static char g_input_info[48];
 
+static float pulse_wave(int period);
+
 static float *val_ptr(int feat)
 {
     switch (feat) {
@@ -295,6 +297,7 @@ typedef void (*PFN_glGetShaderiv)(GLuint, GLenum, GLint *);
 typedef GLuint (*PFN_glCreateProgram)(void);
 typedef void (*PFN_glAttachShader)(GLuint, GLuint);
 typedef void (*PFN_glLinkProgram)(GLuint);
+typedef void (*PFN_glBindAttribLocation)(GLuint, GLuint, const GLchar *);
 typedef void (*PFN_glGetProgramiv)(GLuint, GLenum, GLint *);
 typedef void (*PFN_glUseProgram)(GLuint);
 typedef GLint (*PFN_glGetUniformLocation)(GLuint, const GLchar *);
@@ -325,6 +328,7 @@ static PFN_glGetShaderiv p_glGetShaderiv;
 static PFN_glCreateProgram p_glCreateProgram;
 static PFN_glAttachShader p_glAttachShader;
 static PFN_glLinkProgram p_glLinkProgram;
+static PFN_glBindAttribLocation p_glBindAttribLocation;
 static PFN_glGetProgramiv p_glGetProgramiv;
 static PFN_glUseProgram p_glUseProgram;
 static PFN_glGetUniformLocation p_glGetUniformLocation;
@@ -436,6 +440,7 @@ static void load_gl(void)
     LOAD_GL(glCreateProgram)
     LOAD_GL(glAttachShader)
     LOAD_GL(glLinkProgram)
+    LOAD_GL(glBindAttribLocation)
     LOAD_GL(glGetProgramiv)
     LOAD_GL(glUseProgram)
     LOAD_GL(glGetUniformLocation)
@@ -484,6 +489,9 @@ static void init_gl(void)
     g_prog = p_glCreateProgram();
     p_glAttachShader(g_prog, vs);
     p_glAttachShader(g_prog, fs);
+    p_glBindAttribLocation(g_prog, 0, "aPos");
+    p_glBindAttribLocation(g_prog, 1, "aUV");
+    p_glBindAttribLocation(g_prog, 2, "aColor");
     p_glLinkProgram(g_prog);
     p_glGetProgramiv(g_prog, GL_LINK_STATUS, &ok);
     if (!ok) {
@@ -638,8 +646,13 @@ static void render_menu(int vw, int vh)
     solid_quad(px, py, pw, titleH, 0.06f, 0.24f, 0.25f, 0.96f);
     solid_quad(px, py + titleH - 3.0f * s, pw, 3.0f * s, 0.10f, 0.86f, 0.74f, 1.0f);
 
+    float pulse = 0.55f + 0.45f * pulse_wave(90);
     float ts = 1.38f * s;
     draw_text(px + pad, py + 21.0f * s, ts, g_menu_title, 1.0f, 1.0f, 1.0f, 1.0f);
+    if (((g_frame / 30) % 2) == 0) {
+        float cw = text_width(ts, g_menu_title);
+        draw_text(px + pad + cw + 5.0f * s, py + 21.0f * s, ts, "_", 0.10f, 0.86f, 0.74f, 1.0f);
+    }
     float ts2 = 0.82f * s;
     const char *site = "casefir.github.io/Pathoway";
     draw_text(px + pw - pad - text_width(ts2, site), py + 27.0f * s, ts2, site, 0.72f, 0.95f, 0.90f, 0.9f);
@@ -651,7 +664,8 @@ static void render_menu(int vw, int vh)
         int on = *on_ptr(feat);
         if (i == g_sel) {
             solid_quad(px + 12.0f * s, rowY, pw - 24.0f * s, rowH - 8.0f * s, 0.10f, 0.26f, 0.28f, 0.94f);
-            solid_quad(px + 12.0f * s, rowY, 5.0f * s, rowH - 8.0f * s, 0.12f, 0.92f, 0.78f, 1.0f);
+            solid_quad(px + 12.0f * s, rowY, 5.0f * s, rowH - 8.0f * s, 0.12f, 0.92f, 0.78f, 0.55f + 0.45f * pulse);
+            draw_text(px + 22.0f * s, rowY + 14.0f * s, fs, ">", 0.14f * (0.4f + 0.6f * pulse), 0.92f, 0.78f, 1.0f);
         } else {
             solid_quad(px + 12.0f * s, rowY, pw - 24.0f * s, rowH - 8.0f * s, 0.085f, 0.10f, 0.14f, 0.86f);
         }
@@ -847,46 +861,46 @@ struct v3 {
     float x, y, z;
 };
 
-static int ret_is_boxed(void *ret)
+/* il2cpp_runtime_invoke returns an Il2CppObject*; value types (bool, int,
+   float, Vector2/3) come back boxed, so the value starts after the
+   16-byte object header (klass pointer + monitor). */
+static void *unbox_val(void *ret)
 {
     if (!ret)
         return 0;
-    u64 first = *(u64 *)ret;
-    return (first >> 40) != 0;
+    return (u8 *)ret + 16;
 }
 
 static int ret_to_int(void *ret, int def)
 {
-    if (!ret)
+    void *p = unbox_val(ret);
+    if (!p)
         return def;
-    if (ret_is_boxed(ret))
-        return *(int *)((u8 *)ret + 16);
-    return *(int *)ret;
+    return *(int *)p;
 }
 
 static int ret_to_bool(void *ret)
 {
-    if (!ret)
+    void *p = unbox_val(ret);
+    if (!p)
         return 0;
-    if (ret_is_boxed(ret))
-        return *(u8 *)((u8 *)ret + 16) != 0;
-    return *(u8 *)ret != 0;
+    return *(u8 *)p != 0;
 }
 
 static float ret_to_float(void *ret, float def)
 {
-    if (!ret)
+    void *p = unbox_val(ret);
+    if (!p)
         return def;
-    if (ret_is_boxed(ret))
-        return *(float *)((u8 *)ret + 16);
-    return *(float *)ret;
+    return *(float *)p;
 }
 
 static int ret_to_v3(void *ret, struct v3 *out)
 {
-    if (!ret || !out)
+    void *p = unbox_val(ret);
+    if (!p || !out)
         return 0;
-    float *f = ret_is_boxed(ret) ? (float *)((u8 *)ret + 16) : (float *)ret;
+    float *f = (float *)p;
     out->x = f[0];
     out->y = f[1];
     out->z = f[2];
@@ -895,9 +909,10 @@ static int ret_to_v3(void *ret, struct v3 *out)
 
 static int ret_to_v2(void *ret, float *x, float *y)
 {
-    if (!ret)
+    void *p = unbox_val(ret);
+    if (!p)
         return 0;
-    float *f = ret_is_boxed(ret) ? (float *)((u8 *)ret + 16) : (float *)ret;
+    float *f = (float *)p;
     *x = f[0];
     *y = f[1];
     return 1;
@@ -1586,9 +1601,22 @@ static void apply_camera(int enabled)
     g_cam_was_on = enabled;
 }
 
+/* 0..1 triangle wave from the frame counter (for menu animations). */
+static float pulse_wave(int period)
+{
+    if (period <= 1)
+        return 1.0f;
+    int t = g_frame % period;
+    int half = period / 2;
+    if (half <= 0)
+        return 1.0f;
+    int v = t < half ? t : period - t;
+    return (float)v / (float)half;
+}
+
 static void apply_mods(void)
 {
-    if (!g_il2cpp_ok)
+    if (!g_il2cpp_ok || g_frame < 10)
         return;
     if (!g_m_time_scale) {
         g_m_time_scale = find_method_in_images("UnityEngine", "Time", "set_timeScale", 1);
@@ -1664,7 +1692,7 @@ static EGLBoolean pathoway_swap(EGLDisplay dpy, EGLSurface surf)
 
     g_frame++;
     try_load_il2cpp();
-    if (g_il2cpp_ok)
+    if (g_il2cpp_ok && g_frame > 10)
         read_input();
 
     if (g_menu_open) {
@@ -1759,6 +1787,10 @@ static int patch_object(struct dl_phdr_info_min *info, size_t size, void *data)
     (void)size;
     (void)data;
     const char *oname = info->dlpi_name ? info->dlpi_name : "";
+    /* Only hook the app's own libraries (main executable, libunity, libil2cpp). */
+    if (oname[0] && !contains(oname, "/data/app/") && !contains(oname, "/data/user/")
+            && !contains(oname, "/data/data/"))
+        return 0;
     if (contains(oname, "libpathoway_menu.so") || contains(oname, "libEGL.so"))
         return 0;
     u64 base = info->dlpi_addr;
