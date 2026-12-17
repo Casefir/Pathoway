@@ -290,7 +290,7 @@
     <div class="label">02 / how it works</div>
     <h2 class="wipe">From fangame APK to <span>patched APK</span>.</h2>
     <div class="steps reveal">
-      <div class="step"><span class="n">01</span><span class="t">select target APK</span><span class="d">Scan installed Unity arm64 games, or pick an APK file. Pathoway reads the package name and hashes the original file.</span></div>
+      <div class="step"><span class="n">01</span><span class="t">select target APK</span><span class="d">Scan installed apps (games first) and use an already-installed app's APK, or pick an APK file. Pathoway reads the package name and hashes the original file.</span></div>
       <div class="step"><span class="n">02</span><span class="t">load mod menu lib</span><span class="d">Choose Essentials, Movement, Party or Full Kit, or a custom arm64 <code>.so</code>.</span></div>
       <div class="step"><span class="n">03</span><span class="t">write shield config</span><span class="d">Package name, original checksums and the mirror size are patched into the shield's 1 KB config block.</span></div>
       <div class="step"><span class="n">04</span><span class="t">replace libmain.so</span><span class="d">The Unity loader becomes <code>libmain_orig.so</code>. Pathoway's wrapper takes its place as <code>libmain.so</code>.</span></div>
@@ -374,7 +374,7 @@
     </div>
     <pre class="term reveal"><b>Install on Quest (standalone):</b>
 1. Install Pathoway.apk with SideQuest or the headset browser.
-2. Open Pathoway, select your fangame APK (installed list or file picker).
+2. Open Pathoway and select the APK: scan installed apps (works for an app that is already installed) or use the file picker.
 3. Pick a mod menu library and keep "Spoof APK checksum from the original file" on.
 4. Tap <i>BUILD PATCHED APK</i>, then <i>INSTALL PATCHED APK</i>.
    A copy is saved to <i>Download/Pathoway/</i>.

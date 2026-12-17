@@ -28,7 +28,8 @@ Site: <https://casefir.github.io/Pathoway/>
 ## Use
 
 1. Install `Pathoway.apk` on the headset (SideQuest or browser).
-2. Select the target fangame APK: **Scan installed games** or **Pick an APK file**.
+2. Select the target APK: **Scan installed apps** (lists every installed app, games first; copies the APK
+   of an already-installed app, even if it is not a Unity game), or **Pick an APK file**.
 3. Select a mod menu library or **Load a custom .so library**.
 4. Keep **Spoof APK checksum from the original file** on (recommended) and tap **BUILD PATCHED APK**.
    The patched APK is saved to `Download/Pathoway/<game>-pathoway.apk` and can be installed from the app.
@@ -100,6 +101,11 @@ Requirements: `clang` with aarch64 target, Android build-tools (`aapt2`, `d8`, `
   signature or certificate hash will see the Pathoway key instead of the original.
 - Works only for Unity arm64 fangames with `libmain.so` (or `libunity.so`, best effort when `libmain.so` is missing)
   and, for mods, exported IL2CPP symbols.
+- Installed apps with split APKs (base APK + split APKs) are patched from the base APK only. Split apps are
+  not supported and may not install or run after patching.
+- Installing a patched APK over the installed original fails on the signature check, because patched APKs
+  use the Pathoway key. **REPLACE + INSTALL** removes the installed app first (its data is erased), then
+  opens the installer.
 - The menu hooks `eglSwapBuffers`; Vulkan-only games will not draw it.
 - Tag All, Long Arms, Camera FOV and the X-button sources (legacy `UnityEngine.Input`, `OVRInput`,
   `ControllerInputPoller`) are best effort and depend on the game's classes and input setup.

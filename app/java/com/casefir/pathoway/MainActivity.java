@@ -1,6 +1,7 @@
 package com.casefir.pathoway;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -9,6 +10,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -51,6 +53,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_PICK_APK = 40;
     private static final int REQ_PICK_LIB = 41;
+    private static final int REQ_UNINSTALL = 42;
 
     private static final String[][] PRESETS = {
             {"Essentials", "libpathoway_essentials.so",
@@ -77,6 +80,7 @@ public class MainActivity extends Activity {
 
     private File targetFile;
     private String targetLabel = "", targetPkg = "", targetVersion = "";
+    private boolean targetInstalled;
     private String origSha = "", origMd5 = "", origCrc = "";
     private long origSize;
 
@@ -206,8 +210,8 @@ public class MainActivity extends Activity {
         targetInfo.setPadding(0, 0, 0, dp(8));
         c1.addView(targetInfo);
 
-        Button scanBtn = button("Scan installed games (Unity arm64)", Color.rgb(24, 34, 42));
-        scanBtn.setOnClickListener(v -> scanGames());
+        Button scanBtn = button("Scan installed apps", Color.rgb(24, 34, 42));
+        scanBtn.setOnClickListener(v -> scanApps());
         c1.addView(scanBtn);
         gameList = new LinearLayout(this);
         gameList.setOrientation(LinearLayout.VERTICAL);
@@ -352,6 +356,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_UNINSTALL) {
+            if (resultCode == RESULT_OK) {
+                setStatus("Old app removed. Opening the installer...");
+                installPatchedNow();
+            } else {
+                setStatus("Uninstall cancelled. Tap REPLACE + INSTALL to try again.");
+            }
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (requestCode == REQ_PICK_APK) {
@@ -436,14 +449,15 @@ public class MainActivity extends Activity {
         pi.applicationInfo.sourceDir = apk.getAbsolutePath();
         pi.applicationInfo.publicSourceDir = apk.getAbsolutePath();
         String label = String.valueOf(pm.getApplicationLabel(pi.applicationInfo));
-        selectTarget(apk, label, pi.packageName, pi.versionName == null ? "" : pi.versionName);
+        selectTarget(apk, label, pi.packageName, pi.versionName == null ? "" : pi.versionName, false, "");
     }
 
-    private void selectTarget(File apk, String label, String pkg, String version) {
+    private void selectTarget(File apk, String label, String pkg, String version, boolean installed, String note) {
         targetFile = apk;
         targetLabel = label;
         targetPkg = pkg;
         targetVersion = version;
+        targetInstalled = installed;
         origSha = "";
         origMd5 = "";
         origCrc = "";
@@ -451,7 +465,9 @@ public class MainActivity extends Activity {
         lastOutFile = null;
         setResultButtons(false);
         resultText.setText("");
-        targetInfo.setText("Selected: " + label + " (" + pkg + (version.isEmpty() ? "" : " v" + version) + ")");
+        refreshInstallLabel();
+        targetInfo.setText("Selected: " + label + " (" + pkg + (version.isEmpty() ? "" : " v" + version) + ")"
+                + (installed ? "  [installed app]" : ""));
         shieldInfo.setText("Hashing original APK...");
         new Thread(() -> {
             try {
@@ -484,8 +500,14 @@ public class MainActivity extends Activity {
                     if (!flags[2]) {
                         notes.append("\nNote: libil2cpp.so not found; IL2CPP mods may not work.");
                     }
+                    if (installed) {
+                        notes.append("\nInstalled app: after the build, tap REPLACE + INSTALL. "
+                                + "Android removes the old app first.");
+                    }
+                    if (!note.isEmpty()) notes.append("\n" + note);
                     targetInfo.setText("Selected: " + label + " (" + pkg
-                            + (version.isEmpty() ? "" : " v" + version) + ")  -  "
+                            + (version.isEmpty() ? "" : " v" + version) + ")"
+                            + (installed ? "  [installed app]" : "") + "  -  "
                             + (apk.length() / (1024 * 1024)) + " MB" + notes);
                     shieldInfo.setText("Original checksum\n"
                             + "SHA-256  " + origSha + "\n"
@@ -522,8 +544,8 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private void scanGames() {
-        setStatus("Scanning installed apps for Unity arm64 games...");
+    private void scanApps() {
+        setStatus("Scanning installed apps...");
         new Thread(() -> {
             List<String[]> found = new ArrayList<>();
             try {
@@ -533,14 +555,23 @@ public class MainActivity extends Activity {
                     if (ai.packageName.equals(getPackageName())) continue;
                     if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
                             && (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) continue;
-                    boolean ok = false;
+                    if (ai.sourceDir == null) continue;
+                    boolean unity = false;
                     try (ZipFile z = new ZipFile(ai.sourceDir)) {
-                        ok = z.getEntry("lib/arm64-v8a/libil2cpp.so") != null
-                                && z.getEntry("lib/arm64-v8a/libmain.so") != null;
+                        unity = z.getEntry("lib/arm64-v8a/libunity.so") != null
+                                || (z.getEntry("lib/arm64-v8a/libil2cpp.so") != null
+                                    && z.getEntry("lib/arm64-v8a/libmain.so") != null);
                     } catch (Exception ignored) {}
-                    if (!ok) continue;
                     String label = String.valueOf(pm.getApplicationLabel(ai));
-                    found.add(new String[]{label, ai.packageName, ai.sourceDir});
+                    String version = "";
+                    int splits = 0;
+                    try {
+                        PackageInfo pi = pm.getPackageInfo(ai.packageName, 0);
+                        if (pi.versionName != null) version = pi.versionName;
+                        if (ai.splitSourceDirs != null) splits = ai.splitSourceDirs.length;
+                    } catch (Exception ignored) {}
+                    found.add(new String[]{label, ai.packageName, ai.sourceDir, unity ? "1" : "0",
+                            version, String.valueOf(splits)});
                 }
             } catch (Exception e) {
                 setStatus("Scan error: " + e);
@@ -549,32 +580,45 @@ public class MainActivity extends Activity {
             Collections.sort(found, new Comparator<String[]>() {
                 @Override
                 public int compare(String[] a, String[] b) {
-                    int pa = priority(a[0] + " " + a[1]) ? 0 : 1;
-                    int pb = priority(b[0] + " " + b[1]) ? 0 : 1;
+                    int pa = priority(a[0] + " " + a[1]) ? 0 : (a[3].equals("1") ? 1 : 2);
+                    int pb = priority(b[0] + " " + b[1]) ? 0 : (b[3].equals("1") ? 1 : 2);
                     if (pa != pb) return pa - pb;
                     return a[0].compareToIgnoreCase(b[0]);
                 }
             });
-            if (found.size() > 25) found = new ArrayList<>(found.subList(0, 25));
+            if (found.size() > 120) found = new ArrayList<>(found.subList(0, 120));
             final List<String[]> results = found;
             runOnUiThread(() -> {
                 gameList.removeAllViews();
                 gameButtons.clear();
                 if (results.isEmpty()) {
-                    gameList.addView(label("No Unity arm64 games found. Use \"Pick an APK file\" instead.", 13, MUTED, false));
+                    gameList.addView(label("No installed apps found. Use \"Pick an APK file\" instead.", 13, MUTED, false));
                 } else {
+                    PackageManager pm = getPackageManager();
                     for (String[] item : results) {
-                        Button b = button(item[0] + "  (" + item[1] + ")", Color.rgb(24, 34, 42));
+                        String text = item[0] + "  (" + item[1] + ")";
+                        if (item[3].equals("1")) text += "  -  Unity arm64";
+                        if (Integer.parseInt(item[5]) > 0) text += "  -  split APK";
+                        Button b = button(text, Color.rgb(24, 34, 42));
+                        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                        try {
+                            Drawable icon = pm.getApplicationIcon(item[1]);
+                            int s = dp(28);
+                            icon.setBounds(0, 0, s, s);
+                            b.setCompoundDrawables(icon, null, null, null);
+                            b.setCompoundDrawablePadding(dp(10));
+                        } catch (Exception ignored) {}
                         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                         lp.setMargins(0, dp(3), 0, dp(3));
                         b.setLayoutParams(lp);
-                        b.setOnClickListener(v -> copyInstalledAndSelect(item[0], item[1], item[2]));
+                        b.setOnClickListener(v -> copyInstalledAndSelect(item[0], item[1], item[2], item[4],
+                                Integer.parseInt(item[5])));
                         gameList.addView(b);
                         gameButtons.add(b);
                     }
                 }
-                setStatus("Found " + results.size() + " Unity arm64 game(s).");
+                setStatus("Found " + results.size() + " installed app(s). Tap one to use its APK.");
             });
         }).start();
     }
@@ -585,15 +629,19 @@ public class MainActivity extends Activity {
                 || h.contains("fan game") || h.contains("fangame");
     }
 
-    private void copyInstalledAndSelect(String label, String pkg, String sourceDir) {
+    private void copyInstalledAndSelect(String label, String pkg, String sourceDir, String version, int splits) {
         setStatus("Copying " + label + " APK...");
+        final String splitNote = splits > 0
+                ? "Split APK app: only the base APK is patched. The patched APK may not install or run."
+                : "";
         new Thread(() -> {
             try {
                 File tmp = new File(getCacheDir(), "target_installed.apk");
                 copyToCache(new File(sourceDir), tmp);
-                runOnUiThread(() -> selectTarget(tmp, label, pkg, ""));
+                runOnUiThread(() -> selectTarget(tmp, label, pkg, version, true, splitNote));
             } catch (Exception e) {
-                setStatus("Could not copy installed APK: " + e);
+                setStatus("Could not copy installed APK: " + e
+                        + ". Try Pick an APK file or pull the APK with SideQuest.");
             }
         }).start();
     }
@@ -620,6 +668,12 @@ public class MainActivity extends Activity {
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             copy(in, bos);
             return bos.toByteArray();
+        }
+    }
+
+    private void refreshInstallLabel() {
+        if (installButton != null) {
+            installButton.setText(targetInstalled ? "REPLACE + INSTALL" : "INSTALL PATCHED APK");
         }
     }
 
@@ -708,6 +762,9 @@ public class MainActivity extends Activity {
                         + (r.spoof
                             ? "The patched APK has a new checksum. At runtime the shield serves the original APK bytes, so the game's APK hash checks see the original checksum above.\n"
                             : "Checksum shield is off: the game sees the patched APK and its new checksum.\n")
+                        + (targetInstalled
+                            ? "REPLACE + INSTALL removes the installed app first (its data is erased), then opens the installer for the patched APK.\n"
+                            : "")
                         + (exported != null ? "Saved to " + exported : "Saved in app files: " + outFile.getAbsolutePath());
                 runOnUiThread(() -> {
                     building = false;
@@ -757,6 +814,40 @@ public class MainActivity extends Activity {
     }
 
     private void installPatched() {
+        if (lastOutFile == null || !lastOutFile.isFile()) return;
+        boolean installedNow = false;
+        if (targetInstalled && targetPkg != null && !targetPkg.isEmpty()) {
+            try {
+                getPackageManager().getPackageInfo(targetPkg, 0);
+                installedNow = true;
+            } catch (Exception ignored) {}
+        }
+        if (installedNow) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Replace installed app?")
+                    .setMessage("The patched APK has the Pathoway signature, so Android cannot update "
+                            + targetLabel + " in place.\n\nPathoway will remove the installed app first "
+                            + "(its app data is erased), then open the installer for the patched APK.")
+                    .setPositiveButton("UNINSTALL + INSTALL", (d, w) -> uninstallForResult())
+                    .setNeutralButton("INSTALL ONLY", (d, w) -> installPatchedNow())
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } else {
+            installPatchedNow();
+        }
+    }
+
+    private void uninstallForResult() {
+        try {
+            Intent i = new Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:" + targetPkg));
+            i.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+            startActivityForResult(i, REQ_UNINSTALL);
+        } catch (Exception e) {
+            setStatus("Could not open the uninstaller: " + e + ". Remove the app manually, then install again.");
+        }
+    }
+
+    private void installPatchedNow() {
         if (lastOutFile == null || !lastOutFile.isFile()) return;
         try {
             Intent i = new Intent(Intent.ACTION_VIEW);
